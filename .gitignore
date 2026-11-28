@@ -12,6 +12,7 @@ dist/
 !.env.example
 *.pem
 *.key
+/kbo.local.toml
 
 # 기본 데이터 및 산출물
 /data/

@@ -1,0 +1,16 @@
+# OpenRouter AI 중계 설정 예시
+# 실제 사용 시 kbo.local.toml에 설정한다.
+
+[openrouter]
+api_key = ""
+model = "openai/gpt-4.1-mini"
+base_url = "https://openrouter.ai/api/v1"
+
+# 요청별 네트워크 시간 제한
+timeout_seconds = 30
+
+# 비용 중복 발생 방지를 위해 자동 재시도하지 않는다.
+max_retries = 0
+
+# LLM 호출별 최대 출력 토큰
+max_tokens = 800
