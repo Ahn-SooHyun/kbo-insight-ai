@@ -97,9 +97,8 @@ function points(value) {
   }
 
   const rounded = Number(value.toFixed(2));
-  const sign = rounded > 0 ? "+" : "";
 
-  return `${sign}${rounded.toFixed(2)}%p`;
+  return `${rounded > 0 ? "+" : ""}${rounded.toFixed(2)}%p`;
 }
 
 function changeClass(node, value) {
@@ -117,11 +116,7 @@ function eventName(event) {
 }
 
 function halfName(half) {
-  if (half === "top") {
-    return "초";
-  }
-
-  return half === "bot" ? "말" : "미확인";
+  return half === "top" ? "초" : half === "bot" ? "말" : "미확인";
 }
 
 function participantName(player) {
@@ -144,13 +139,13 @@ function notice(message, error = false) {
 }
 
 function teamInfo(game, side) {
-  const teamId = game?.[`${side}_team_id`];
+  const id = game?.[`${side}_team_id`];
   const fallback = game?.[`${side}_team`] ?? (side === "away" ? "원정" : "홈");
 
   return {
-    id: teamId,
-    short: TEAM_INFO[teamId]?.short ?? fallback,
-    name: TEAM_INFO[teamId]?.name ?? fallback,
+    id,
+    short: TEAM_INFO[id]?.short ?? fallback,
+    name: TEAM_INFO[id]?.name ?? fallback,
   };
 }
 
@@ -164,9 +159,8 @@ function applyTeamColor(element, teamId) {
 
 async function api(path, parameters = {}, signal = undefined) {
   const query = new URLSearchParams(parameters).toString();
-  const suffix = query ? `?${query}` : "";
 
-  const response = await fetch(`${path}${suffix}`, {
+  const response = await fetch(`${path}${query ? `?${query}` : ""}`, {
     cache: "no-store",
     signal,
   });
@@ -188,7 +182,7 @@ function option(select, value, label) {
   select.append(element);
 }
 
-/* 팀과 실제 경기 날짜 선택 */
+/* 팀 및 경기 날짜 선택 */
 
 function fillSelect(id, placeholder, entries = []) {
   const select = $(id);
@@ -215,7 +209,6 @@ function selectTeam(teamId) {
   }
 
   clearGame();
-
   state.teamId = teamId;
   state.games = [];
 
@@ -335,9 +328,7 @@ function selectMonth() {
 function gameLabel(game) {
   const number = game.game_number > 0 ? ` · ${game.game_number}차전` : "";
 
-  return (
-    `${game.away_team} vs ${game.home_team}` + number + ` · ${game.game_id}`
-  );
+  return `${game.away_team} vs ${game.home_team}${number} · ${game.game_id}`;
 }
 
 function selectDay() {
@@ -420,7 +411,7 @@ function cancelRequest(kind = null) {
     return;
   }
 
-  // 오래된 응답이 현재 화면을 변경하지 않도록 먼저 분리한다.
+  // 취소된 요청의 늦은 응답이 화면을 바꾸지 못하도록 한다.
   state.request = null;
   request.controller.abort();
   updateControls();
@@ -453,6 +444,7 @@ function clearGame() {
 
   $("technical-details").open = false;
 
+  window.KboRecords.resetGameRecords();
   renderAll();
 }
 
@@ -460,7 +452,6 @@ function updateControls() {
   const active = Boolean(state.replay);
   const busy = Boolean(state.request);
   const ready = active && !busy;
-
   const atStart = !active || state.replay.pa_number === 0;
   const atEnd = !active || state.replay.record_end;
 
@@ -480,7 +471,6 @@ function updateControls() {
   $("previous-pa").disabled = !ready || atStart;
   $("next-inning").disabled = !ready || atEnd;
   $("next-pa").disabled = !ready || atEnd;
-
   $("play").disabled = !active || atEnd || (busy && !state.playing);
 
   for (const button of document.querySelectorAll(
@@ -489,11 +479,11 @@ function updateControls() {
     button.disabled = !ready;
   }
 
-  const playLabel = state.playing ? "일시정지" : "재생";
+  const label = state.playing ? "일시정지" : "재생";
 
-  text("play", playLabel);
+  text("play", label);
   $("play").dataset.playing = String(state.playing);
-  $("play").setAttribute("aria-label", playLabel);
+  $("play").setAttribute("aria-label", label);
 }
 
 function schedulePlayback() {
@@ -588,6 +578,7 @@ async function loadGame() {
   }
 
   state.gameId = gameId;
+
   const request = beginRequest("load");
 
   if (!request) {
@@ -662,10 +653,7 @@ async function moveReplay(move, extra = {}, automatic = false) {
     }
 
     state.replay = data;
-
-    // 이동 후에는 전체 분석이 아닌 현재 위치의 자료를 사용한다.
     state.fullAnalysis = null;
-
     finishRequest(request);
 
     if (data.record_end) {
@@ -718,11 +706,10 @@ async function requestFullAnalysis() {
       return;
     }
 
-    // 전체 경기 자료는 별도 분석 상태에만 보관한다.
+    // 전체 분석을 요청해도 재생 경계는 변경하지 않는다.
     state.fullAnalysis = data;
 
     renderAnalysis();
-
     notice("전체 경기 분석 모드입니다. 재생 위치는 유지됩니다.");
   } catch (error) {
     if (isCurrentRequest(request)) {
@@ -734,7 +721,13 @@ async function requestFullAnalysis() {
 }
 
 function selectPlay(boundary) {
-  if (!state.replay || state.request) {
+  if (!state.replay || !boundary.startsWith(`${state.gameId}:`)) {
+    return;
+  }
+
+  stopPlayback();
+
+  if (state.request) {
     return;
   }
 
@@ -742,7 +735,7 @@ function selectPlay(boundary) {
   moveReplay("stay", { boundary });
 }
 
-/* 스코어보드와 타석 */
+/* 스코어보드 및 현재 타석 */
 
 function renderScoreboard(data) {
   const current = data?.current;
@@ -831,12 +824,7 @@ function renderMeter(id, value) {
   const meter = $(id);
 
   meter.hidden = !Number.isFinite(value);
-
-  if (Number.isFinite(value)) {
-    meter.value = value;
-  } else {
-    meter.value = 0;
-  }
+  meter.value = Number.isFinite(value) ? value : 0;
 }
 
 function renderMatchup(data) {
@@ -849,16 +837,14 @@ function renderMatchup(data) {
     if (current.batter?.player_id !== current.end_batter?.player_id) {
       text(
         "batter",
-        `${participantName(current.batter)} → ` +
-          participantName(current.end_batter),
+        `${participantName(current.batter)} → ${participantName(current.end_batter)}`,
       );
     }
 
     if (current.pitcher?.player_id !== current.end_pitcher?.player_id) {
       text(
         "pitcher",
-        `${participantName(current.pitcher)} → ` +
-          participantName(current.end_pitcher),
+        `${participantName(current.pitcher)} → ${participantName(current.end_pitcher)}`,
       );
     }
   }
@@ -867,7 +853,6 @@ function renderMatchup(data) {
   const slot = current ? data?.batting_order?.[side]?.current_slot : null;
 
   text("batter-order", slot ? `${slot}번 · 기록 기반` : "타순 미확인");
-
   text("event-name", current ? eventName(current.event) : "—");
 
   const prediction = current?.m4.prediction;
@@ -897,24 +882,22 @@ function renderMatchup(data) {
   );
 }
 
-/* 반이닝별 타임라인 */
+/* 반이닝 타임라인 */
 
 function renderTimeline(data) {
   const container = $("timeline");
+
   container.replaceChildren();
 
   if (!data?.events.length) {
     const element = document.createElement("span");
-
     element.className = "muted";
     element.textContent = "재생 기록 없음";
     container.append(element);
-
     return;
   }
 
   const major = new Set(data.major_plays.map((play) => play.boundary));
-
   const groups = new Map();
 
   for (const event of data.events) {
@@ -929,6 +912,7 @@ function renderTimeline(data) {
 
   for (const events of groups.values()) {
     const first = events[0];
+
     const group = document.createElement("div");
     const label = document.createElement("div");
     const team = document.createElement("span");
@@ -940,7 +924,6 @@ function renderTimeline(data) {
 
     label.textContent = `${first.inning}회 ${halfName(first.half)}`;
     team.textContent = `${first.attacking_team} 공격`;
-
     label.append(team);
 
     for (const event of events) {
@@ -952,12 +935,10 @@ function renderTimeline(data) {
 
       button.setAttribute(
         "aria-label",
-        `${event.inning}회 ${halfName(event.half)}, ` +
-          `${event.pa_number}번째 타석`,
+        `${event.inning}회 ${halfName(event.half)}, ${event.pa_number}번째 타석`,
       );
 
       button.classList.toggle("current", event.boundary === data.boundary);
-
       button.classList.toggle("major", major.has(event.boundary));
 
       if (event.boundary === data.boundary) {
@@ -965,7 +946,6 @@ function renderTimeline(data) {
       }
 
       button.addEventListener("click", () => selectPlay(event.boundary));
-
       plays.append(button);
     }
 
@@ -974,7 +954,7 @@ function renderTimeline(data) {
   }
 }
 
-/* 출전 선수 및 타순 */
+/* 팀별 선수 정보 및 신규 당일 기록 연동 */
 
 function orderStatus(order) {
   if (!order || order.status === "not_started") {
@@ -982,9 +962,7 @@ function orderStatus(order) {
   }
 
   if (order.interrupted) {
-    const reason = ORDER_REASONS[order.reason] ?? "근거 미확인";
-
-    return `${reason} · 이후 타순 복원 중단`;
+    return `${ORDER_REASONS[order.reason] ?? "근거 미확인"} · 이후 타순 복원 중단`;
   }
 
   if (order.status === "all_slots_observed") {
@@ -996,70 +974,20 @@ function orderStatus(order) {
   return `${count}/9개 타순 관측`;
 }
 
-function renderBattingOrder(side, order) {
-  const body = $(`${side}-order`);
-  body.replaceChildren();
-
-  text(`${side}-order-status`, orderStatus(order));
-
-  const slots =
-    order?.slots ??
-    Array.from({ length: 9 }, (_, index) => ({
-      order: index + 1,
-      players: [],
-    }));
-
-  for (const slot of slots) {
-    const row = document.createElement("tr");
-    const players = slot.players;
-    const latest = players.at(-1);
-
-    row.classList.toggle("unobserved", !latest);
-
-    row.classList.toggle("current-batter", order?.current_slot === slot.order);
-
-    tableCell(row, String(slot.order));
-
-    tableCell(row, latest ? participantName(latest) : "미관측");
-
-    tableCell(
-      row,
-      players.length > 1
-        ? players.slice(0, -1).map(participantName).join(" → ")
-        : "—",
-    );
-
-    body.append(row);
-  }
-}
-
 function renderPlayers(data) {
   for (const side of ["away", "home"]) {
     const team = teamInfo(data?.game, side);
     const starter = data?.starters[side];
-    const players = data?.lineup[side] ?? [];
 
     text(`${side}-lineup-title`, team.name);
-
     applyTeamColor($(`${side}-lineup-card`), team.id);
-
-    // 내부 method 식별자는 API에만 보존한다.
     text(`${side}-starter`, starter ? participantName(starter) : "미확인");
-
-    text(`${side}-count`, `${players.length}명`);
-
-    renderBattingOrder(side, data?.batting_order?.[side]);
-
-    const list = $(`${side}-lineup`);
-    list.replaceChildren();
-
-    for (const player of players) {
-      const element = document.createElement("li");
-
-      element.textContent = participantName(player);
-      list.append(element);
-    }
+    text(`${side}-order-status`, orderStatus(data?.batting_order?.[side]));
   }
+
+  // 경기 기록 요청은 재생 경계가 변경된 경우에만 수행한다.
+  // 별도 API이므로 M4 계산을 중복 실행하지 않는다.
+  window.KboRecords.renderReplay(data, selectPlay);
 }
 
 function renderReplay() {
@@ -1207,7 +1135,6 @@ function renderChart(innings) {
 
 function tableCell(row, value, change = null) {
   const element = document.createElement("td");
-
   element.textContent = value ?? "—";
 
   if (change !== null) {
@@ -1225,7 +1152,6 @@ function playCell(row, label, boundary) {
 
   button.type = "button";
   button.textContent = label;
-
   button.addEventListener("click", () => selectPlay(boundary));
 
   cell.append(button);
@@ -1256,9 +1182,7 @@ function renderInningRows(innings) {
     const row = document.createElement("tr");
 
     tableCell(row, `${inning.inning}회`);
-
     tableCell(row, inningScore(inning.away_runs, inning.away_status));
-
     tableCell(row, inningScore(inning.home_runs, inning.home_status));
 
     const wpCell = tableCell(row, percent(inning.home_win_probability));
@@ -1291,9 +1215,7 @@ function renderMajorRows(plays) {
     const row = document.createElement("tr");
 
     playCell(row, `타석 ${play.pa_number}`, play.boundary);
-
     tableCell(row, `${play.inning}회 ${halfName(play.half)}`);
-
     tableCell(row, play.attacking_team);
     tableCell(row, eventName(play.event));
     tableCell(row, percent(play.pre_win_probability));
@@ -1306,11 +1228,9 @@ function renderMajorRows(plays) {
 
 function renderComparison() {
   const innings = analysisData()?.innings ?? [];
-
   const first = innings.find(
     (item) => item.inning === Number($("compare-a").value),
   );
-
   const second = innings.find(
     (item) => item.inning === Number($("compare-b").value),
   );
@@ -1330,7 +1250,6 @@ function renderComparison() {
 
   const title = document.createElement("h3");
   title.textContent = `${first.inning}회 vs ${second.inning}회`;
-
   container.append(title);
 
   for (const inning of [first, second]) {
@@ -1496,7 +1415,6 @@ $("day").addEventListener("change", selectDay);
 $("game").addEventListener("change", loadGame);
 
 $("replay-tab").addEventListener("click", () => setTab("replay"));
-
 $("analysis-tab").addEventListener("click", () => setTab("analysis"));
 
 $("play").addEventListener("click", () => {
@@ -1514,17 +1432,13 @@ $("speed").addEventListener("change", () => {
 });
 
 $("previous-pa").addEventListener("click", () => moveReplay("previous"));
-
 $("next-pa").addEventListener("click", () => moveReplay("next"));
 
 $("previous-inning").addEventListener("click", () =>
   moveReplay("previous_inning"),
 );
-
 $("next-inning").addEventListener("click", () => moveReplay("next_inning"));
 
-// 직접 이동할 값을 입력하는 중에 자동 재생이
-// 입력 필드를 덮어쓰지 않도록 일시정지한다.
 for (const id of ["inning-input", "half-input", "pa-input"]) {
   $(id).addEventListener("focus", stopPlayback);
 }
@@ -1555,7 +1469,6 @@ $("full-analysis").addEventListener("click", requestFullAnalysis);
 $("prefix-analysis").addEventListener("click", () => {
   cancelFullAnalysis();
   renderAll();
-
   notice("현재 재생 위치 기준 분석으로 돌아왔습니다.");
 });
 
@@ -1566,6 +1479,7 @@ window.addEventListener("pagehide", () => {
   stopPlayback();
   cancelRequest();
   state.generation += 1;
+  window.KboRecords.resetGameRecords();
 });
 
 initialize();

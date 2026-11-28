@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KBO Insight AI | 선수 기록</title>
+    <script src="/preferences.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <link rel="stylesheet" href="/broadcast.css" />
+    <link rel="stylesheet" href="/preferences.css" />
+    <link rel="stylesheet" href="/records.css" />
+    <script src="/records.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header portal-header">
+      <div class="shell header-content">
+        <a class="brand" href="/">
+          <span class="brand-symbol">K</span>
+          <span>KBO Insight AI</span>
+        </a>
+        <nav class="site-nav" aria-label="메인 메뉴">
+          <a href="/">홈</a>
+          <a href="/replay">경기 리플레이</a>
+          <a href="/players" aria-current="page">선수 기록</a>
+          <a href="/settings">설정</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="page-heading">
+        <div>
+          <p class="eyebrow">PLAYER STATISTICS</p>
+          <h1>선수 기록</h1>
+          <p class="muted">
+            실제 경기 자료에서 선수의 기간별 관측 기록을 분석합니다.
+          </p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <fieldset id="player-team-field" class="team-field">
+          <legend><span class="step-number">01</span> 팀 선택</legend>
+          <div id="player-team-grid" class="team-grid"></div>
+        </fieldset>
+
+        <div class="player-selection-grid">
+          <label>
+            <span><span class="step-number">02</span> 선수 유형</span>
+            <select id="player-role" disabled>
+              <option value="">유형 선택</option>
+              <option value="hitter">타자</option>
+              <option value="pitcher">투수</option>
+            </select>
+          </label>
+
+          <label>
+            <span><span class="step-number">03</span> 이름 검색</span>
+            <input
+              id="player-search"
+              type="search"
+              placeholder="선택 팀의 선수만 검색"
+              disabled
+            />
+          </label>
+
+          <label>
+            <span><span class="step-number">04</span> 선수 선택</span>
+            <select id="player-select" disabled>
+              <option value="">선수 선택</option>
+            </select>
+          </label>
+        </div>
+
+        <p id="player-notice" class="muted" role="status">
+          팀과 선수 유형을 선택하세요.
+        </p>
+      </section>
+
+      <section id="player-empty" class="panel empty-state">
+        <span class="empty-symbol">KBO</span>
+        <h2>선수의 기록을 확인하세요.</h2>
+        <p class="muted">
+          소속팀과 선수 유형을 선택하면 조회 가능한 선수 목록이 표시됩니다.
+        </p>
+      </section>
+
+      <div id="player-detail" hidden>
+        <section id="player-profile" class="player-profile">
+          <span id="profile-mark" class="club-mark">KBO</span>
+          <div>
+            <p id="profile-team">—</p>
+            <h2 id="profile-name">—</h2>
+            <p id="profile-role">—</p>
+            <p id="profile-id" class="profile-id">—</p>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">RECORD FILTER</p>
+              <h2>조회 기간</h2>
+            </div>
+          </div>
+
+          <div class="record-filters">
+            <label>
+              기간 단위
+              <select id="record-period">
+                <option value="career">전체 수록 기간</option>
+                <option value="year">연도별</option>
+                <option value="month">월별</option>
+              </select>
+            </label>
+
+            <label id="record-year-field" hidden>
+              연도
+              <select id="record-year"></select>
+            </label>
+
+            <label id="record-month-field" hidden>
+              월
+              <select id="record-month"></select>
+            </label>
+
+            <label>
+              소속팀 범위
+              <select id="record-scope">
+                <option value="all">전체 소속팀</option>
+                <option value="team">선택 팀 기록</option>
+              </select>
+            </label>
+          </div>
+
+          <p class="muted">
+            전체 수록 기간은 프로젝트가 보유한 2023~2026년 정규시즌 기록을
+            의미하며 공식 프로 통산 기록과 다를 수 있습니다.
+          </p>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <h2 id="record-heading">누적 기록</h2>
+          </div>
+          <div id="record-metrics" class="record-metric-grid"></div>
+          <p id="record-coverage" class="muted"></p>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <h2>성적 변화</h2>
+            <label>
+              조회 지표
+              <select id="record-metric"></select>
+            </label>
+          </div>
+
+          <div id="record-chart-label" class="muted"></div>
+          <svg
+            id="record-chart"
+            viewBox="0 0 800 300"
+            role="img"
+            aria-label="선수 기간별 기록 그래프"
+          ></svg>
+
+          <p class="muted">미지원 기간은 연결하거나 0으로 보정하지 않습니다.</p>
+        </section>
+
+        <section class="panel">
+          <h2 id="period-table-title">기간별 전체 기록</h2>
+          <div class="table-scroll">
+            <table id="record-table" class="record-table">
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="muted">
+            기록은 품질 검증을 통과한 경기만 합산합니다. —는 자료 미지원 또는
+            계산 불가를 의미합니다.
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="shell">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/">
+              <span class="brand-symbol">K</span>
+              <span>KBO Insight AI</span>
+            </a>
+            <p>데이터로 이해하는 야구.</p>
+            <p>머신러닝 기반 한국 프로야구 경기 분석 프로젝트</p>
+          </div>
+          <nav class="footer-links" aria-label="서비스 링크">
+            <h3>서비스</h3>
+            <a href="/">홈</a>
+            <a href="/replay">경기 리플레이</a>
+            <a href="/players">선수 기록</a>
+            <a href="/#performance">모델 성능</a>
+            <a href="/settings">설정</a>
+          </nav>
+          <nav class="footer-links" aria-label="프로젝트 링크">
+            <h3>프로젝트</h3>
+            <a href="/#about">프로젝트 소개</a>
+            <a href="/#methodology">데이터 및 분석 방법</a>
+            <a href="https://github.com/Ahn-SooHyun/kbo-insight-ai">GitHub</a>
+          </nav>
+        </div>
+        <div class="footer-bottom">
+          <p>© 2026 KBO Insight AI</p>
+          <p>교육 및 연구 목적으로 제작된 KBO 비공식 서비스입니다.</p>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

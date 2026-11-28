@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from .data import ReplayError, ReplayService
 from .presentation import add_presentation, half_boundary
+from .records import game_records, list_players, player_record
 from ..settings import SettingsError, load_settings
 
 
@@ -24,10 +25,16 @@ WEB_ROOT = Path(__file__).resolve().parent / "web"
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/replay": ("replay.html", "text/html; charset=utf-8"),
+    "/players": ("players.html", "text/html; charset=utf-8"),
+    "/settings": ("settings.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/site.css": ("site.css", "text/css; charset=utf-8"),
     "/broadcast.css": ("broadcast.css", "text/css; charset=utf-8"),
+    "/preferences.css": ("preferences.css", "text/css; charset=utf-8"),
+    "/records.css": ("records.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/preferences.js": ("preferences.js", "text/javascript; charset=utf-8"),
+    "/records.js": ("records.js", "text/javascript; charset=utf-8"),
 }
 
 
@@ -51,18 +58,11 @@ def query_value(
     return values[0]
 
 
-def query_integer(
-    params: dict[str, list[str]],
-    name: str,
-) -> int:
+def query_integer(params: dict[str, list[str]], name: str) -> int:
     """음수나 과도하게 긴 숫자 입력을 차단한다."""
     raw = query_value(params, name)
 
-    if (
-        not raw.isascii()
-        or not raw.isdecimal()
-        or len(raw) > 9
-    ):
+    if not raw.isascii() or not raw.isdecimal() or len(raw) > 9:
         raise ReplayError(f"정수 요청 인자 오류: {name}")
 
     return int(raw)
@@ -122,18 +122,13 @@ class ReplayHandler(BaseHTTPRequestHandler):
                 "base-uri 'none'; "
                 "frame-ancestors 'none'",
             )
-
             self.end_headers()
             self.wfile.write(content)
 
         except (BrokenPipeError, ConnectionResetError):
             LOGGER.info("브라우저가 응답 연결을 종료했습니다.")
 
-    def send_json(
-        self,
-        status: int,
-        payload: object,
-    ) -> None:
+    def send_json(self, status: int, payload: object) -> None:
         """비정상 실수값을 포함하지 않는 JSON을 전송한다."""
         content = json.dumps(
             payload,
@@ -148,10 +143,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
             content,
         )
 
-    def dispatch_replay(
-        self,
-        params: dict[str, list[str]],
-    ) -> object:
+    def dispatch_replay(self, params: dict[str, list[str]]) -> object:
         """기존 재생 API와 명시적 반이닝 이동을 처리한다."""
         allow_query(
             params,
@@ -180,16 +172,9 @@ class ReplayHandler(BaseHTTPRequestHandler):
                     half,
                 )
 
-                # 기존 조회 서비스가 목적지의 경기와 경계를
-                # 다시 검증하도록 하여 동일한 추론 경로를 사용한다.
-                payload = service.replay(
-                    game_id,
-                    target,
-                    "stay",
+                return add_presentation(
+                    service.replay(game_id, target, "stay")
                 )
-
-                return add_presentation(payload)
-
         else:
             if "inning" in params or "half" in params:
                 raise ReplayError(
@@ -198,14 +183,57 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
             inning = None
 
-        payload = service.replay(
-            game_id,
-            boundary,
-            move,
-            inning,
+        return add_presentation(
+            service.replay(game_id, boundary, move, inning)
         )
 
-        return add_presentation(payload)
+    def dispatch_records(
+        self,
+        path: str,
+        params: dict[str, list[str]],
+    ) -> object:
+        """개인 설정이나 M4 추론과 독립적으로 통계를 조회한다."""
+        standard = self.server.service.standard_path
+
+        if path == "/api/game-records":
+            allow_query(params, {"game_id", "boundary"})
+
+            game_id = query_value(params, "game_id")
+            boundary = query_value(params, "boundary")
+
+            if len(game_id) > 64 or len(boundary) > 96:
+                raise ReplayError("경기 식별자 길이 오류")
+
+            return game_records(standard, game_id, boundary)
+
+        if path == "/api/players":
+            allow_query(params, {"team", "role"})
+
+            return {
+                "players": list_players(
+                    standard,
+                    query_integer(params, "team"),
+                    query_value(params, "role"),
+                ),
+            }
+
+        if path == "/api/player-record":
+            allow_query(
+                params,
+                {"team", "role", "player_id", "scope", "year", "month"},
+            )
+
+            return player_record(
+                standard,
+                query_integer(params, "team"),
+                query_value(params, "role"),
+                query_value(params, "player_id"),
+                query_value(params, "scope", "all"),
+                query_integer(params, "year") if "year" in params else None,
+                query_integer(params, "month") if "month" in params else None,
+            )
+
+        raise ReplayError("등록되지 않은 기록 API입니다.", 404)
 
     def dispatch_api(
         self,
@@ -235,6 +263,13 @@ class ReplayHandler(BaseHTTPRequestHandler):
         if path == "/api/replay":
             return self.dispatch_replay(params)
 
+        if path in (
+            "/api/game-records",
+            "/api/players",
+            "/api/player-record",
+        ):
+            return self.dispatch_records(path, params)
+
         raise ReplayError("등록되지 않은 API입니다.", 404)
 
     def do_GET(self) -> None:
@@ -246,29 +281,19 @@ class ReplayHandler(BaseHTTPRequestHandler):
                 f"127.0.0.1:{port}",
                 f"localhost:{port}",
             ):
-                raise ReplayError(
-                    "허용되지 않은 로컬 호스트",
-                    403,
-                )
+                raise ReplayError("허용되지 않은 로컬 호스트", 403)
 
             try:
                 request = urlsplit(self.path)
-
             except ValueError as exc:
-                raise ReplayError(
-                    "요청 URL 형식 오류"
-                ) from exc
+                raise ReplayError("요청 URL 형식 오류") from exc
 
             if request.scheme or request.netloc:
-                raise ReplayError(
-                    "지원하지 않는 요청 형식입니다."
-                )
+                raise ReplayError("지원하지 않는 요청 형식입니다.")
 
             if request.path in STATIC_FILES:
                 if request.query:
-                    raise ReplayError(
-                        "정적 파일 요청 인자 오류"
-                    )
+                    raise ReplayError("정적 파일 요청 인자 오류")
 
                 filename, content_type = STATIC_FILES[request.path]
 
@@ -288,48 +313,31 @@ class ReplayHandler(BaseHTTPRequestHandler):
                     errors="strict",
                     max_num_fields=MAX_QUERY_FIELDS,
                 )
-
             except ValueError as exc:
                 raise ReplayError(
                     "요청 인자 형식 또는 개수 오류"
                 ) from exc
 
-            result = self.dispatch_api(request.path, params)
-            self.send_json(200, result)
+            self.send_json(
+                200,
+                self.dispatch_api(request.path, params),
+            )
 
         except ReplayError as exc:
-            self.send_json(
-                exc.status,
-                {"error": str(exc)},
-            )
+            self.send_json(exc.status, {"error": str(exc)})
 
         except (BrokenPipeError, ConnectionResetError):
             LOGGER.info("브라우저가 요청 연결을 종료했습니다.")
 
-        except (
-            sqlite3.Error,
-            OSError,
-            ValueError,
-            KeyError,
-            TypeError,
-        ):
+        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError):
             LOGGER.exception("경기 자료 조회 또는 추론 실패")
 
             self.send_json(
                 500,
-                {
-                    "error": (
-                        "경기 자료 또는 모델 처리에 실패했습니다. "
-                        "서버 로그를 확인하세요."
-                    ),
-                },
+                {"error": "경기 자료 또는 모델 처리에 실패했습니다. 서버 로그를 확인하세요."},
             )
 
-    def log_message(
-        self,
-        format: str,
-        *args: object,
-    ) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         """HTTP 요청 결과를 프로젝트 로깅으로 남긴다."""
         LOGGER.info(format, *args)
 
@@ -340,17 +348,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="KBO Insight AI 로컬 웹 서비스",
     )
 
-    parser.add_argument(
-        "--project-root",
-        type=Path,
-        default=None,
-    )
-
-    parser.add_argument(
-        "--port",
-        type=int,
-        default=DEFAULT_PORT,
-    )
+    parser.add_argument("--project-root", type=Path, default=None)
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
 
     args = parser.parse_args(argv)
 
@@ -364,6 +363,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         settings = load_settings(args.project_root)
+
         LOGGER.info("승인 자료 및 저장 M4를 검증합니다.")
 
         service = ReplayService.load(settings)
@@ -372,26 +372,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             if not (WEB_ROOT / filename).is_file():
                 raise OSError(f"웹 파일 누락: {filename}")
 
-        with ReplayHTTPServer(
-            (HOST, args.port),
-            service,
-        ) as server:
+        with ReplayHTTPServer((HOST, args.port), service) as server:
             LOGGER.info(
                 "승인된 M4 로딩 완료: %s",
                 service.health(),
             )
 
-            LOGGER.info(
-                "메인 페이지: http://%s:%d/",
-                HOST,
-                args.port,
-            )
-
-            LOGGER.info(
-                "경기 리플레이: http://%s:%d/replay",
-                HOST,
-                args.port,
-            )
+            for page in ("", "replay", "players", "settings"):
+                LOGGER.info("웹 페이지: http://%s:%d/%s", HOST, args.port, page)
 
             try:
                 server.serve_forever()

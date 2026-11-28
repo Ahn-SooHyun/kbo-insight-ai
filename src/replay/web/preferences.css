@@ -1,0 +1,488 @@
+/* 서비스 공통 테마 및 사용자 설정 화면 */
+
+:root {
+  --preference-surface: #f5f7fa;
+  --preference-selected: #edf3fc;
+  --preference-border: #dce3ec;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background: #101722;
+  --panel: #1b2534;
+  --text: #e7edf5;
+  --muted: #a6b4c7;
+  --line: #354357;
+  --accent: #91b8ff;
+  --positive: #73d9ab;
+  --negative: #ff929c;
+
+  --preference-surface: #222e3e;
+  --preference-selected: #293e59;
+  --preference-border: #43546b;
+}
+
+/* 어두운 테마의 공통 컴포넌트 */
+
+:root[data-theme="dark"] .site-header,
+:root[data-theme="dark"] .site-footer,
+:root[data-theme="dark"] .broadcast-scoreboard,
+:root[data-theme="dark"] .bottom-cta {
+  background: #111d2d;
+}
+
+:root[data-theme="dark"] .hero {
+  background: linear-gradient(125deg, #162337, #203b55);
+}
+
+:root[data-theme="dark"] button:hover:not(:disabled) {
+  background: #293e59;
+}
+
+:root[data-theme="dark"] button.primary,
+:root[data-theme="dark"] .primary-action,
+:root[data-theme="dark"] .timeline button.current {
+  background: #315d9e;
+  border-color: #527db9;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] button.primary:hover:not(:disabled),
+:root[data-theme="dark"] .primary-action:hover,
+:root[data-theme="dark"] .timeline button.current:hover:not(:disabled) {
+  background: #406eae;
+}
+
+:root[data-theme="dark"] .hero .primary-action,
+:root[data-theme="dark"] .bottom-cta .primary-action {
+  background: #dbe8fa;
+  color: #142238;
+}
+
+:root[data-theme="dark"] .overview-card strong,
+:root[data-theme="dark"] .home-metric strong {
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .eyebrow {
+  color: #91b8ff;
+}
+
+:root[data-theme="dark"] .step-number {
+  color: var(--accent);
+}
+
+:root[data-theme="dark"] th,
+:root[data-theme="dark"] pre,
+:root[data-theme="dark"] .metric-grid > div,
+:root[data-theme="dark"] .event-display,
+:root[data-theme="dark"] .matchup-panel .event-display,
+:root[data-theme="dark"] .wpa-box,
+:root[data-theme="dark"] .field-status,
+:root[data-theme="dark"] .matchup-players > div,
+:root[data-theme="dark"] .seek-grid,
+:root[data-theme="dark"] .starter-card,
+:root[data-theme="dark"] .prediction-note,
+:root[data-theme="dark"] .player-chips li {
+  background: var(--preference-surface);
+}
+
+:root[data-theme="dark"] .player-chips li {
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .performance-table .highlight-row,
+:root[data-theme="dark"] .batting-order-table tr.current-batter {
+  background: var(--preference-selected);
+}
+
+:root[data-theme="dark"] .batting-order-table tr.current-batter td:first-child {
+  color: var(--accent);
+}
+
+:root[data-theme="dark"] .batting-order-table tr.unobserved {
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .page-heading .status,
+:root[data-theme="dark"] .position-indicator,
+:root[data-theme="dark"] .empty-symbol {
+  background: var(--preference-selected);
+  color: var(--accent);
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .team-button {
+  background: var(--panel);
+}
+
+:root[data-theme="dark"] .team-button[aria-pressed="true"],
+:root[data-theme="dark"] .team-button:hover:not(:disabled) {
+  background: var(--preference-selected);
+  border-color: var(--accent);
+}
+
+:root[data-theme="dark"] .team-button[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+:root[data-theme="dark"] .attack-indicator {
+  color: var(--text);
+  border-color: var(--preference-border);
+}
+
+:root[data-theme="dark"] .out:not(.active) {
+  background: #354357;
+  border-color: #66758a;
+}
+
+:root[data-theme="dark"] .timeline button.major:not(.current) {
+  background: #48351f;
+  border-color: #b88948;
+  color: #ffe2ab;
+}
+
+:root[data-theme="dark"] .legend-major {
+  background: #48351f;
+  border-color: #b88948;
+}
+
+:root[data-theme="dark"] .chart-grid {
+  stroke: var(--line);
+}
+
+:root[data-theme="dark"] .chart-point {
+  stroke: var(--panel);
+}
+
+:root[data-theme="dark"] .probability-grid meter::-webkit-meter-bar {
+  background: #354357;
+}
+
+:root[data-theme="dark"] .probability-grid meter::-webkit-meter-optimum-value {
+  background: #91b8ff;
+}
+
+:root[data-theme="dark"] .probability-grid meter::-moz-meter-bar {
+  background: #91b8ff;
+}
+
+/* 설정 화면 공통 */
+
+.settings-page {
+  max-width: 1000px;
+}
+
+.preference-section {
+  padding: 26px;
+}
+
+.preference-heading {
+  margin-bottom: 19px;
+}
+
+.preference-heading h2 {
+  font-size: 20px;
+}
+
+.preference-heading p:last-child {
+  margin-bottom: 0;
+}
+
+.preference-field {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.preference-option {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--preference-border);
+  border-radius: 11px;
+  padding: 15px;
+  cursor: pointer;
+  font-size: 14px;
+  min-width: 0;
+}
+
+.preference-option:hover {
+  border-color: var(--accent);
+}
+
+.preference-option:has(input:checked) {
+  background: var(--preference-selected);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.preference-option:has(input:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.preference-option input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+
+.option-title {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* 테마 선택 카드 */
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.theme-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.theme-option > input {
+  align-self: flex-end;
+}
+
+.theme-preview {
+  display: block;
+  width: 100%;
+  height: 105px;
+  overflow: hidden;
+  border-radius: 7px;
+  border: 1px solid #71809750;
+}
+
+.preview-light {
+  --preview-bg: #f3f5f9;
+  --preview-panel: #ffffff;
+  --preview-line: #8b9bb1;
+  --preview-header: #12233b;
+}
+
+.preview-dark {
+  --preview-bg: #101722;
+  --preview-panel: #263548;
+  --preview-line: #a6b4c7;
+  --preview-header: #111d2d;
+}
+
+.preview-system {
+  --preview-bg: #718198;
+  --preview-panel: #d0d9e5;
+  --preview-line: #455c79;
+  --preview-header: #394e68;
+}
+
+.preview-header {
+  display: block;
+  height: 17px;
+  background: var(--preview-header);
+}
+
+.preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  height: calc(100% - 17px);
+  background: var(--preview-bg);
+}
+
+.preview-line {
+  display: block;
+  width: 60%;
+  height: 5px;
+  border-radius: 4px;
+  background: var(--preview-line);
+}
+
+.preview-line.short {
+  width: 37%;
+}
+
+.preview-card {
+  display: block;
+  flex: 1;
+  border-radius: 4px;
+  background: var(--preview-panel);
+}
+
+/* 선호 팀 선택 */
+
+.favorite-team-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.favorite-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 117px;
+  padding: 12px 7px;
+  font-size: 12px;
+  text-align: center;
+}
+
+.favorite-option > input {
+  align-self: flex-end;
+}
+
+.favorite-mark {
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  border-radius: 12px;
+  background: var(--club-color, #416286);
+  color: #ffffff;
+  border: 1px solid #ffffff25;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.favorite-none,
+.commentary-option {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 13px;
+}
+
+.favorite-none {
+  margin-top: 13px;
+}
+
+.favorite-none strong,
+.favorite-none .muted,
+.commentary-option strong,
+.commentary-option .muted {
+  display: block;
+}
+
+/* 해설 프리셋 */
+
+.commentary-options {
+  display: grid;
+  gap: 10px;
+}
+
+.commentary-option strong {
+  font-size: 14px;
+}
+
+.commentary-option .muted {
+  font-weight: 400;
+  margin-top: 3px;
+}
+
+.preference-note {
+  border-top: 1px solid var(--line);
+  margin: 19px 0 0;
+  padding-top: 14px;
+}
+
+/* 저장 및 초기화 */
+
+.preferences-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+
+.preferences-actions button {
+  min-height: 44px;
+  padding: 10px 20px;
+}
+
+.preference-status {
+  margin: 12px 0 0;
+  min-height: 20px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.preference-status.error {
+  color: var(--negative);
+}
+
+/* 모바일 화면 */
+
+@media (max-width: 720px) {
+  .favorite-team-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .preference-section {
+    padding: 18px;
+  }
+
+  .theme-option {
+    padding: 10px;
+  }
+
+  .theme-preview {
+    height: 80px;
+  }
+}
+
+@media (max-width: 480px) {
+  .theme-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .theme-preview {
+    height: 100px;
+  }
+
+  .favorite-team-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .preferences-actions {
+    flex-wrap: wrap;
+  }
+
+  .preferences-actions button {
+    flex: 1;
+  }
+
+  .site-nav {
+    gap: 4px;
+  }
+
+  .site-nav a {
+    padding: 9px 7px;
+    font-size: 13px;
+  }
+}
