@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KBO Insight AI | 홈</title>
+    <script src="/preferences.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <link rel="stylesheet" href="/broadcast.css" />
+    <link rel="stylesheet" href="/preferences.css" />
+  </head>
+  <body>
+    <header class="site-header portal-header">
+      <div class="shell header-content">
+        <a class="brand" href="/">
+          <span class="brand-symbol">K</span>
+          <span>KBO Insight AI</span>
+        </a>
+
+        <nav class="site-nav" aria-label="메인 메뉴">
+          <a href="/" aria-current="page">홈</a>
+          <a href="/replay">경기 리플레이</a>
+          <a href="/settings">설정</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="hero">
+        <div class="hero-content">
+          <p class="eyebrow">KBO BASEBALL ANALYTICS</p>
+          <h1>기록으로 다시 보는 야구,<br />확률로 읽는 경기의 흐름</h1>
+
+          <p class="hero-description">
+            KBO Insight AI는 실제 한국 프로야구 경기 기록과 머신러닝 예측 모델을
+            활용하여 경기 결과, 선수 성적과 경기 상황의 가치를 분석하는
+            프로젝트입니다.
+          </p>
+
+          <div class="hero-actions">
+            <a class="action-link primary-action" href="/replay">
+              경기 리플레이 시작
+            </a>
+            <a class="action-link secondary-action" href="#performance">
+              모델 성능 확인
+            </a>
+          </div>
+        </div>
+
+        <svg
+          class="hero-field"
+          viewBox="0 0 320 290"
+          role="img"
+          aria-label="야구장 다이아몬드 일러스트"
+        >
+          <path class="hero-outfield" d="M160 265 L10 100 Q160 -75 310 100 Z" />
+          <path class="hero-infield" d="M160 65 L250 155 L160 245 L70 155 Z" />
+          <path class="hero-grass" d="M160 95 L220 155 L160 215 L100 155 Z" />
+          <circle class="hero-mound" cx="160" cy="155" r="12" />
+          <path class="hero-base" d="M160 53 L172 65 L160 77 L148 65 Z" />
+          <path class="hero-base" d="M250 143 L262 155 L250 167 L238 155 Z" />
+          <path class="hero-base" d="M70 143 L82 155 L70 167 L58 155 Z" />
+          <path class="hero-base" d="M150 235 H170 V245 L160 255 L150 245 Z" />
+        </svg>
+      </section>
+
+      <section class="overview-grid" aria-label="프로젝트 규모">
+        <article class="panel overview-card">
+          <span class="muted">운영 예측기</span>
+          <strong>6개</strong>
+          <p>M1~M5, M3 타자·투수 분리</p>
+        </article>
+        <article class="panel overview-card">
+          <span class="muted">리플레이 대상 시즌</span>
+          <strong>2023~2026</strong>
+          <p>검증된 정규시즌 기록</p>
+        </article>
+        <article class="panel overview-card">
+          <span class="muted">M4 유효 타석 쌍</span>
+          <strong>200,181</strong>
+          <p>학습·검증·최종 평가 자료 합계</p>
+        </article>
+        <article class="panel overview-card">
+          <span class="muted">M4 최종 평가 모집단</span>
+          <strong>96,528</strong>
+          <p>2026년 경기 상태</p>
+        </article>
+      </section>
+
+      <section id="about" class="home-section">
+        <p class="eyebrow">ABOUT THE PROJECT</p>
+        <h2>어떤 서비스인가요?</h2>
+
+        <div class="feature-grid">
+          <article class="panel feature-card">
+            <span class="feature-number">01</span>
+            <h3>실제 경기 리플레이</h3>
+            <p>
+              팀과 날짜를 선택해 과거 경기의 타석 기록을 순서대로 확인합니다.
+              점수, 주자, 아웃과 선수 정보가 재생 위치에 따라 갱신됩니다.
+            </p>
+            <a href="/replay">경기 선택 및 재생 →</a>
+          </article>
+
+          <article class="panel feature-card">
+            <span class="feature-number">02</span>
+            <h3>이닝별 승리 확률 분석</h3>
+            <p>
+              저장된 경기 상황 가치 모델(M4)을 실제 호출하여 홈팀 승리 확률과
+              이닝별 변화폭, 승부에 영향을 준 주요 타석을 분석합니다.
+            </p>
+            <a href="/replay">경기 분석 시작 →</a>
+          </article>
+
+          <article class="panel feature-card">
+            <span class="feature-number">03</span>
+            <h3>검증 가능한 머신러닝</h3>
+            <p>
+              시간 순서에 따라 학습·검증·최종 평가 자료를 구분하고, 기존 모델과
+              기준 모델의 성능을 비교합니다.
+            </p>
+            <a href="#performance">모델 평가 결과 보기 →</a>
+          </article>
+        </div>
+      </section>
+
+      <section id="performance" class="home-section">
+        <p class="eyebrow">MODEL PERFORMANCE</p>
+        <h2>경기 상황 가치 모델 성능</h2>
+        <p class="muted">M4 · 2026년 고정 최종 Test · 유효 상태 96,528개</p>
+
+        <div class="metric-summary-grid">
+          <article class="panel home-metric">
+            <span class="muted">승리 확률 Log loss</span>
+            <strong>0.463950</strong>
+            <span class="positive">기준 0.471950보다 개선</span>
+            <p class="muted">실제 승리 여부에 부여한 확률을 평가합니다.</p>
+          </article>
+
+          <article class="panel home-metric">
+            <span class="muted">잔여 기대득점 MAE</span>
+            <strong>0.621927</strong>
+            <span class="positive">기준 0.730868보다 개선</span>
+            <p class="muted">잔여 실제 득점과 예측값의 평균 절대오차입니다.</p>
+          </article>
+
+          <article class="panel home-metric">
+            <span class="muted">확률 신뢰도 ECE</span>
+            <strong>0.008507</strong>
+            <span class="negative">기준 0.003629보다 악화</span>
+            <p class="muted">예측 확률과 실제 발생 빈도의 차이를 평가합니다.</p>
+          </article>
+        </div>
+
+        <p class="muted">
+          세 지표 모두 낮을수록 좋습니다. 승리 확률 Log loss의 개선이 분류
+          정확도 또는 모든 성능 지표의 개선을 뜻하지는 않습니다.
+        </p>
+      </section>
+
+      <section class="panel home-section">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">MODEL EVALUATION</p>
+            <h2>전체 프로젝트 모델 평가</h2>
+          </div>
+        </div>
+
+        <p class="muted">
+          기존 운영 예측기 6개의 고정 Test 대표 결과입니다. 현재 리플레이
+          웹에서는 M4를 사용합니다.
+        </p>
+
+        <div class="table-scroll">
+          <table class="performance-table">
+            <thead>
+              <tr>
+                <th>모델</th>
+                <th>평가 모집단</th>
+                <th>대표 지표</th>
+                <th>기준 모델</th>
+                <th>운영 모델</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>M1 경기 결과·득점</td>
+                <td>720경기</td>
+                <td>승무패 Log loss</td>
+                <td>0.788515</td>
+                <td>0.785552</td>
+              </tr>
+              <tr>
+                <td>M2 타석 결과</td>
+                <td>56,517타석</td>
+                <td>Log loss</td>
+                <td>1.703398</td>
+                <td>1.686291</td>
+              </tr>
+              <tr>
+                <td>M3 타자 미래 성적</td>
+                <td>7,209 선수·주차</td>
+                <td>정규화 MAE</td>
+                <td>0.331951</td>
+                <td>0.331914</td>
+              </tr>
+              <tr>
+                <td>M3 투수 미래 성적</td>
+                <td>7,178 선수·주차</td>
+                <td>RMSE</td>
+                <td>0.502286</td>
+                <td>0.494237</td>
+              </tr>
+              <tr class="highlight-row">
+                <td>M4 경기 상황 가치</td>
+                <td>96,528상태</td>
+                <td>승리 Log loss</td>
+                <td>0.471950</td>
+                <td>0.463950</td>
+              </tr>
+              <tr>
+                <td>M5 다음 투구</td>
+                <td>221,065투구</td>
+                <td>공동 Log loss</td>
+                <td>3.671111 / 3.854192</td>
+                <td>3.369668</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="evaluation-note">
+          <h3>평가 해석 및 제한</h3>
+          <p>
+            대표 지표만으로 모델 전체 성능을 판단할 수 없습니다. M1의 홈 득점
+            MAE, M3 투수의 정규화 MAE, M4와 M5의 일부 확률 신뢰도 지표는
+            악화되었습니다. M2의 Macro F1 절대값도 낮은 수준입니다.
+          </p>
+          <p>
+            모델마다 예측 대상과 평가 지표가 다르므로 서로 다른 지표의 수치를
+            직접 비교하지 않습니다.
+          </p>
+          <p class="muted">
+            평가 기간: 2026-01-01 이상, 2026-11-26 미만(KST). 평가 실행 ID:
+            7d125b8a685a4693a34aea70445ef294
+          </p>
+          <a
+            href="https://github.com/Ahn-SooHyun/kbo-insight-ai/blob/46fedd745727530607386c59227831c2dba9ab28/docs/standards/final_evaluation.md"
+          >
+            고정 모델 최종 평가 근거
+          </a>
+        </div>
+      </section>
+
+      <section id="methodology" class="panel home-section">
+        <p class="eyebrow">DATA &amp; METHODOLOGY</p>
+        <h2>데이터와 예측 방법</h2>
+
+        <div class="feature-grid">
+          <article>
+            <h3>검증된 경기 자료</h3>
+            <p>
+              표준 검증 자료와 모델용 자료를 분리하고 식별자, 경기 순서, 기록
+              누락 여부를 확인합니다.
+            </p>
+          </article>
+          <article>
+            <h3>시간 순서 평가</h3>
+            <p>
+              2025년 이전 자료는 학습, 2025년 자료는 검증, 2026년 고정 자료는
+              최종 평가에 사용합니다.
+            </p>
+          </article>
+          <article>
+            <h3>실제 저장 모델 추론</h3>
+            <p>
+              리플레이 시점의 승인된 상태를 기존 M4에 전달하여 공격팀 관점의
+              승리 확률을 계산합니다.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="bottom-cta">
+        <div>
+          <h2>직접 경기를 분석해 보세요.</h2>
+          <p>응원하는 팀의 경기를 선택하고 승부의 흐름을 확인하세요.</p>
+        </div>
+        <a class="action-link primary-action" href="/replay"> 경기 리플레이 </a>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="shell">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/">
+              <span class="brand-symbol">K</span>
+              <span>KBO Insight AI</span>
+            </a>
+            <p>데이터로 이해하는 야구.</p>
+            <p>머신러닝 기반 한국 프로야구 경기 분석 프로젝트</p>
+          </div>
+
+          <nav class="footer-links" aria-label="서비스 링크">
+            <h3>서비스</h3>
+            <a href="/">홈</a>
+            <a href="/replay">경기 리플레이</a>
+            <a href="/#performance">모델 성능</a>
+            <a href="/settings">설정</a>
+          </nav>
+
+          <nav class="footer-links" aria-label="프로젝트 링크">
+            <h3>프로젝트</h3>
+            <a href="/#about">프로젝트 소개</a>
+            <a href="/#methodology">데이터 및 분석 방법</a>
+            <a href="https://github.com/Ahn-SooHyun/kbo-insight-ai"> GitHub </a>
+          </nav>
+        </div>
+
+        <div class="footer-bottom">
+          <p>© 2026 KBO Insight AI</p>
+          <p>
+            교육 및 연구 목적으로 제작된 비공식 서비스입니다. 모델 예측 결과는
+            실제 경기 결과를 보장하지 않습니다.
+          </p>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

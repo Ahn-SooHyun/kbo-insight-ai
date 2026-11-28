@@ -1,0 +1,796 @@
+/* 공통 서비스 푸터 */
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+body > main {
+  flex: 1;
+}
+
+.site-footer {
+  margin-top: 40px;
+  padding: 48px 0 24px;
+  background: #12233b;
+  color: #bac8d9;
+}
+
+.footer-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 40px;
+}
+
+.footer-brand .brand {
+  margin-bottom: 18px;
+}
+
+.footer-brand p {
+  max-width: 340px;
+  font-size: 13px;
+}
+
+.footer-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.footer-links h3 {
+  color: #ffffff;
+  margin-bottom: 4px;
+}
+
+.footer-links a {
+  color: #bac8d9;
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.footer-links a:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+.footer-bottom {
+  border-top: 1px solid #35465d;
+  margin-top: 32px;
+  padding-top: 20px;
+  font-size: 12px;
+}
+
+.footer-bottom p {
+  margin: 0 0 5px;
+}
+
+/* 팀별 표시 색상 */
+
+[data-team="2001"] {
+  --club-color: #b51b35;
+}
+[data-team="2002"] {
+  --club-color: #252525;
+}
+[data-team="2003"] {
+  --club-color: #a50034;
+}
+[data-team="2004"] {
+  --club-color: #31517d;
+}
+[data-team="2005"] {
+  --club-color: #c8102e;
+}
+[data-team="2006"] {
+  --club-color: #172b55;
+}
+[data-team="2007"] {
+  --club-color: #163b78;
+}
+[data-team="2008"] {
+  --club-color: #0758aa;
+}
+[data-team="2009"] {
+  --club-color: #741d3f;
+}
+[data-team="2010"] {
+  --club-color: #c45112;
+}
+
+/* 경기 상단 스코어보드 */
+
+.broadcast-scoreboard {
+  background: #12233b;
+  color: #ffffff;
+  padding: 22px 30px 30px;
+  margin-bottom: 18px;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.broadcast-meta {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: #bac8d9;
+  font-size: 12px;
+  margin-bottom: 23px;
+}
+
+.broadcast-meta > span + span::before {
+  content: "·";
+  margin-right: 10px;
+  color: #7c90aa;
+}
+
+.broadcast-meta #inning-label {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.broadcast-match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+
+.broadcast-team {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 17px;
+}
+
+.broadcast-team.home-team {
+  flex-direction: row-reverse;
+}
+
+.broadcast-team h2 {
+  font-size: clamp(16px, 2.3vw, 26px);
+  margin: 2px 0 0;
+  line-height: 1.4;
+}
+
+.broadcast-label {
+  color: #a5b8d0;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 1.5px;
+}
+
+.club-mark {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 66px;
+  height: 66px;
+  color: #ffffff;
+  background: var(--club-color, #416286);
+  border-radius: 15px;
+  border: 1px solid #ffffff30;
+  font-weight: 900;
+  font-size: 19px;
+  box-shadow: 0 4px 14px #00000020;
+}
+
+.broadcast-result {
+  text-align: center;
+  min-width: 140px;
+}
+
+.broadcast-numbers {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.broadcast-numbers strong {
+  font-size: clamp(36px, 5vw, 60px);
+  line-height: 1.2;
+}
+
+.broadcast-numbers > span {
+  color: #879bb6;
+  font-size: 28px;
+}
+
+#game-status {
+  display: inline-block;
+  color: #c5d4e7;
+  font-size: 12px;
+  margin-top: 6px;
+}
+
+.broadcast-tabs {
+  margin-bottom: 18px;
+}
+
+/* 경기 상황과 현재 타석 */
+
+.broadcast-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.field-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.attack-indicator {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  color: var(--club-color, var(--muted));
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.broadcast-field {
+  width: min(100%, 340px);
+  margin: auto;
+}
+
+.field-status {
+  background: #f5f7fa;
+  padding: 16px 12px;
+  margin-top: 12px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.field-status #runners {
+  display: block;
+  margin-top: 7px;
+}
+
+.matchup-players {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  text-align: center;
+  margin: 14px 0;
+}
+
+.matchup-players > div {
+  background: #f5f7fa;
+  border-radius: 10px;
+  padding: 13px 8px;
+  min-width: 0;
+}
+
+.matchup-players strong {
+  display: block;
+  font-size: 21px;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.matchup-vs {
+  color: #8493a7;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+.matchup-panel .event-display {
+  border-left: 4px solid var(--accent);
+  background: #eaf1fb;
+}
+
+.matchup-panel .event-display strong {
+  font-size: 22px;
+}
+
+.prediction-section {
+  border-top: 1px solid var(--line);
+  margin-top: 19px;
+  padding-top: 16px;
+}
+
+.prediction-section .section-heading h3 {
+  font-size: 16px;
+}
+
+.probability-grid strong {
+  font-size: 29px;
+}
+
+.probability-grid meter {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin-top: 8px;
+  accent-color: var(--accent);
+}
+
+.probability-grid meter::-webkit-meter-bar {
+  border: 0;
+  background: #dde5ef;
+}
+
+.probability-grid meter::-webkit-meter-optimum-value {
+  background: #2457a7;
+}
+
+.probability-grid meter::-moz-meter-bar {
+  background: #2457a7;
+}
+
+.prediction-note {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.probability-note {
+  font-size: 11px;
+  margin-bottom: 0;
+}
+
+/* 재생 제어 */
+
+.position-indicator {
+  font-variant-numeric: tabular-nums;
+  background: #edf3fc;
+  color: #2457a7;
+  border-radius: 20px;
+  padding: 5px 13px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  padding: 16px 0 24px;
+}
+
+.transport-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 78px;
+  min-height: 62px;
+  font-size: 11px;
+  border-radius: 10px;
+}
+
+.transport-icon {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+button.transport-play {
+  width: 76px;
+  height: 76px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  border-radius: 50%;
+  padding: 8px;
+  font-size: 11px;
+  box-shadow: 0 4px 14px #2457a724;
+}
+
+.transport-play::before {
+  content: "▶";
+  font-size: 22px;
+}
+
+.transport-play[data-playing="true"]::before {
+  content: "Ⅱ";
+  font-size: 24px;
+}
+
+.seek-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 0.7fr;
+  gap: 16px;
+  padding: 17px;
+  border-radius: 12px;
+  background: #f5f7fa;
+}
+
+.seek-group {
+  min-width: 0;
+}
+
+.seek-inputs {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.seek-inputs input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.seek-inputs select {
+  flex: 0 0 66px;
+}
+
+.seek-inputs button {
+  white-space: nowrap;
+}
+
+#control-notice {
+  min-height: 20px;
+  margin: 10px 0;
+}
+
+#control-notice.error {
+  color: var(--negative);
+}
+
+/* 반이닝별 타임라인 */
+
+.timeline-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0 12px;
+}
+
+.timeline-heading h3 {
+  margin: 0;
+}
+
+.timeline-legend {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.timeline-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.timeline-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.legend-current {
+  background: var(--accent);
+}
+
+.legend-major {
+  background: #fff6e7;
+  border: 1px solid #a26d2f;
+}
+
+.timeline.inning-timeline {
+  display: grid;
+  gap: 7px;
+  max-height: 330px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.timeline-group {
+  display: grid;
+  grid-template-columns: 85px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.timeline-group-label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.timeline-group-label span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.timeline-plays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.timeline-plays button {
+  min-width: 44px;
+  min-height: 33px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 출전 선수 및 타순 */
+
+.lineup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 12px;
+  align-items: start;
+}
+
+.lineup-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.club-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 19px;
+  color: #ffffff;
+  background: var(--club-color, #41536b);
+}
+
+.club-header h3 {
+  font-size: 18px;
+  margin: 0;
+}
+
+.club-header > span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.starter-card {
+  background: #f3f6fa;
+  padding: 18px 19px;
+  border-bottom: 1px solid var(--line);
+}
+
+.starter-card strong {
+  display: block;
+  font-size: 25px;
+  margin-top: 3px;
+}
+
+.lineup-content {
+  padding: 17px;
+}
+
+.batting-order-table {
+  table-layout: fixed;
+  white-space: normal;
+  font-size: 13px;
+}
+
+.batting-order-table th,
+.batting-order-table td {
+  padding: 9px 7px;
+  overflow-wrap: anywhere;
+}
+
+.batting-order-table th:first-child {
+  width: 45px;
+}
+
+.batting-order-table td:nth-child(2) {
+  font-weight: 650;
+}
+
+.batting-order-table td:nth-child(3) {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.batting-order-table tr.current-batter {
+  background: #eaf1fb;
+}
+
+.batting-order-table tr.current-batter td:first-child {
+  color: #2457a7;
+  font-weight: 800;
+}
+
+.batting-order-table tr.unobserved {
+  color: #8993a2;
+}
+
+.observed-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 20px;
+  margin-bottom: 10px;
+}
+
+.observed-heading h3 {
+  margin: 0;
+}
+
+.player-chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.player-chips li {
+  font-size: 12px;
+  text-align: center;
+  padding: 7px 5px;
+  background: #f3f5f8;
+  border: 1px solid #e4e8ef;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+
+.lineup-note {
+  margin: 17px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* 경기 분석 상세 근거 */
+
+.technical-panel details {
+  margin: 0;
+}
+
+.technical-panel details > p {
+  margin-top: 12px;
+}
+
+.technical-panel summary {
+  font-size: 14px;
+}
+
+.technical-panel pre {
+  max-height: 360px;
+}
+
+/* 반응형 배치 */
+
+@media (max-width: 900px) {
+  .broadcast-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .broadcast-match {
+    gap: 12px;
+  }
+
+  .club-mark {
+    width: 48px;
+    height: 48px;
+    font-size: 15px;
+  }
+
+  .broadcast-team {
+    gap: 9px;
+  }
+
+  .seek-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .player-chips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .broadcast-grid,
+  .lineup-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .lineup-grid {
+    gap: 16px;
+  }
+
+  .broadcast-scoreboard {
+    padding: 16px 12px 20px;
+  }
+
+  .broadcast-team,
+  .broadcast-team.home-team {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .broadcast-result {
+    min-width: 0;
+  }
+
+  .broadcast-numbers {
+    gap: 7px;
+  }
+
+  .broadcast-numbers strong {
+    font-size: 36px;
+  }
+
+  .broadcast-numbers > span {
+    font-size: 20px;
+  }
+
+  .broadcast-meta {
+    gap: 6px;
+    font-size: 11px;
+  }
+
+  .broadcast-meta > span + span::before {
+    margin-right: 6px;
+  }
+
+  .transport {
+    gap: 5px;
+  }
+
+  .transport-button {
+    flex: 1;
+    min-width: 0;
+    font-size: 10px;
+    padding: 7px 3px;
+  }
+
+  button.transport-play {
+    width: 58px;
+    height: 58px;
+    flex-shrink: 0;
+  }
+
+  .seek-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .timeline-group {
+    grid-template-columns: 65px minmax(0, 1fr);
+    padding: 9px;
+    gap: 6px;
+  }
+
+  .footer-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 25px;
+  }
+
+  .footer-brand {
+    grid-column: 1 / -1;
+  }
+
+  .site-footer {
+    padding-top: 30px;
+  }
+}

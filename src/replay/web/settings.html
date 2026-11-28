@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KBO Insight AI | 설정</title>
+    <script src="/preferences.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <link rel="stylesheet" href="/broadcast.css" />
+    <link rel="stylesheet" href="/preferences.css" />
+  </head>
+  <body>
+    <header class="site-header portal-header">
+      <div class="shell header-content">
+        <a class="brand" href="/">
+          <span class="brand-symbol">K</span>
+          <span>KBO Insight AI</span>
+        </a>
+
+        <nav class="site-nav" aria-label="메인 메뉴">
+          <a href="/">홈</a>
+          <a href="/replay">경기 리플레이</a>
+          <a href="/settings" aria-current="page">설정</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="shell settings-page">
+      <section class="page-heading">
+        <div>
+          <p class="eyebrow">PREFERENCES</p>
+          <h1>설정</h1>
+          <p class="muted">나에게 맞는 KBO Insight AI 환경을 설정하세요.</p>
+        </div>
+      </section>
+
+      <noscript>
+        <p class="panel">설정 기능을 사용하려면 JavaScript를 활성화하세요.</p>
+      </noscript>
+
+      <form id="preferences-form" hidden>
+        <section class="panel preference-section">
+          <div class="preference-heading">
+            <p class="eyebrow">APPEARANCE</p>
+            <h2>화면 테마</h2>
+            <p class="muted">웹 서비스 전체에 적용할 화면 모드를 선택합니다.</p>
+          </div>
+
+          <fieldset class="preference-field">
+            <legend class="sr-only">화면 테마 선택</legend>
+
+            <div class="theme-grid">
+              <label class="preference-option theme-option">
+                <input type="radio" name="theme" value="light" />
+
+                <span class="theme-preview preview-light">
+                  <span class="preview-header"></span>
+                  <span class="preview-body">
+                    <span class="preview-line"></span>
+                    <span class="preview-line short"></span>
+                    <span class="preview-card"></span>
+                  </span>
+                </span>
+
+                <span class="option-title">라이트 모드</span>
+                <span class="muted">밝은 배경</span>
+              </label>
+
+              <label class="preference-option theme-option">
+                <input type="radio" name="theme" value="dark" />
+
+                <span class="theme-preview preview-dark">
+                  <span class="preview-header"></span>
+                  <span class="preview-body">
+                    <span class="preview-line"></span>
+                    <span class="preview-line short"></span>
+                    <span class="preview-card"></span>
+                  </span>
+                </span>
+
+                <span class="option-title">다크 모드</span>
+                <span class="muted">어두운 배경</span>
+              </label>
+
+              <label class="preference-option theme-option">
+                <input type="radio" name="theme" value="system" checked />
+
+                <span class="theme-preview preview-system">
+                  <span class="preview-header"></span>
+                  <span class="preview-body">
+                    <span class="preview-line"></span>
+                    <span class="preview-line short"></span>
+                    <span class="preview-card"></span>
+                  </span>
+                </span>
+
+                <span class="option-title">시스템 설정</span>
+                <span class="muted">기기 설정과 자동 동기화</span>
+              </label>
+            </div>
+          </fieldset>
+        </section>
+
+        <section class="panel preference-section">
+          <div class="preference-heading">
+            <p class="eyebrow">FAVORITE TEAM</p>
+            <h2>선호 팀</h2>
+            <p class="muted">
+              경기 선택 화면에서 기본으로 선택할 구단입니다. 설정 이후에도 다른
+              팀을 자유롭게 선택할 수 있습니다.
+            </p>
+          </div>
+
+          <fieldset class="preference-field">
+            <legend class="sr-only">선호 팀 선택</legend>
+
+            <div class="favorite-team-grid">
+              <label class="preference-option favorite-option" data-team="2001">
+                <input type="radio" name="favoriteTeam" value="2001" />
+                <span class="favorite-mark">KIA</span>
+                <span>KIA 타이거즈</span>
+              </label>
+
+              <label class="preference-option favorite-option" data-team="2002">
+                <input type="radio" name="favoriteTeam" value="2002" />
+                <span class="favorite-mark">KT</span>
+                <span>KT 위즈</span>
+              </label>
+
+              <label class="preference-option favorite-option" data-team="2003">
+                <input type="radio" name="favoriteTeam" value="2003" />
+                <span class="favorite-mark">LG</span>
+                <span>LG 트윈스</span>
+              </label>
+
+              <label class="preference-option favorite-option" data-team="2004">
+                <input type="radio" name="favoriteTeam" value="2004" />
+                <span class="favorite-mark">NC</span>
+                <span>NC 다이노스</span>
+              </label>
+
+              <label class="preference-option favorite-option" data-team="2005">
+                <input type="radio" name="favoriteTeam" value="2005" />
+                <span class="favorite-mark">SSG</span>
+                <span>SSG 랜더스</span>
+              </label>
+
+              <label class="preference-option favorite-option" data-team="2006">
+                <input type="radio" name="favoriteTeam" value="2006" />
+                <span class="favorite-mark">OB</span>
+                <span>두산 베어스</span>
+              </label>
+
+              <label class="preference-option favorite-option" data-team="2007">
+                <input type="radio" name="favoriteTeam" value="2007" />
+                <span class="favorite-mark">LT</span>
+                <span>롯데 자이언츠</span>
+              </label>
+
+              <label class="preference-option favorite-option" data-team="2008">
+                <input type="radio" name="favoriteTeam" value="2008" />
+                <span class="favorite-mark">SS</span>
+                <span>삼성 라이온즈</span>
+              </label>
+
+              <label class="preference-option favorite-option" data-team="2009">
+                <input type="radio" name="favoriteTeam" value="2009" />
+                <span class="favorite-mark">WO</span>
+                <span>키움 히어로즈</span>
+              </label>
+
+              <label class="preference-option favorite-option" data-team="2010">
+                <input type="radio" name="favoriteTeam" value="2010" />
+                <span class="favorite-mark">HH</span>
+                <span>한화 이글스</span>
+              </label>
+            </div>
+
+            <label class="preference-option favorite-none">
+              <input type="radio" name="favoriteTeam" value="none" checked />
+              <span>
+                <strong>미선택</strong>
+                <span class="muted">경기마다 직접 팀 선택</span>
+              </span>
+            </label>
+          </fieldset>
+        </section>
+
+        <section class="panel preference-section">
+          <div class="preference-heading">
+            <p class="eyebrow">AI COMMENTARY</p>
+            <h2>기본 해설 스타일</h2>
+            <p class="muted">
+              후속 AI 중계 기능에서 사용할 기본 해설을 선택합니다.
+            </p>
+          </div>
+
+          <fieldset class="preference-field">
+            <legend class="sr-only">AI 해설 스타일 선택</legend>
+
+            <div class="commentary-options">
+              <label class="preference-option commentary-option">
+                <input type="radio" name="commentary" value="off" checked />
+                <span>
+                  <strong>해설 사용 안 함</strong>
+                  <span class="muted">
+                    경기 기록과 모델 분석만 확인합니다.
+                  </span>
+                </span>
+              </label>
+
+              <label class="preference-option commentary-option">
+                <input type="radio" name="commentary" value="broadcast" />
+                <span>
+                  <strong>일반 중계형</strong>
+                  <span class="muted">
+                    실제 스포츠 중계처럼 경기 흐름을 전달합니다.
+                  </span>
+                </span>
+              </label>
+
+              <label class="preference-option commentary-option">
+                <input type="radio" name="commentary" value="expert" />
+                <span>
+                  <strong>전문가 분석형</strong>
+                  <span class="muted">
+                    경기 상황과 전략적 의미를 중심으로 설명합니다.
+                  </span>
+                </span>
+              </label>
+
+              <label class="preference-option commentary-option">
+                <input type="radio" name="commentary" value="data" />
+                <span>
+                  <strong>데이터 중심형</strong>
+                  <span class="muted">
+                    선수 기록과 승리 확률 변화를 중심으로 설명합니다.
+                  </span>
+                </span>
+              </label>
+
+              <label class="preference-option commentary-option">
+                <input type="radio" name="commentary" value="beginner" />
+                <span>
+                  <strong>야구 입문자형</strong>
+                  <span class="muted">
+                    야구 용어와 경기 규칙을 쉽게 설명합니다.
+                  </span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+
+          <p class="preference-note muted">
+            현재는 해설 스타일 설정만 저장할 수 있습니다. 실제 AI 중계는 후속
+            기능 구현 이후 사용할 수 있습니다.
+          </p>
+        </section>
+
+        <section class="panel preference-section">
+          <div class="preference-heading">
+            <h2>설정 저장</h2>
+            <p class="muted">
+              설정은 현재 브라우저의 쿠키에 최대 365일 동안 저장됩니다. 쿠키를
+              삭제하면 설정이 기본값으로 돌아갑니다.
+            </p>
+          </div>
+
+          <div class="preferences-actions">
+            <button type="button" id="reset-preferences">
+              기본값으로 초기화
+            </button>
+
+            <button type="submit" class="primary">설정 저장</button>
+          </div>
+
+          <p
+            id="preferences-status"
+            class="preference-status"
+            role="status"
+            aria-live="polite"
+          ></p>
+        </section>
+      </form>
+    </main>
+
+    <footer class="site-footer">
+      <div class="shell">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/">
+              <span class="brand-symbol">K</span>
+              <span>KBO Insight AI</span>
+            </a>
+            <p>데이터로 이해하는 야구.</p>
+            <p>머신러닝 기반 한국 프로야구 경기 분석 프로젝트</p>
+          </div>
+
+          <nav class="footer-links" aria-label="서비스 링크">
+            <h3>서비스</h3>
+            <a href="/">홈</a>
+            <a href="/replay">경기 리플레이</a>
+            <a href="/#performance">모델 성능</a>
+            <a href="/settings">설정</a>
+          </nav>
+
+          <nav class="footer-links" aria-label="프로젝트 링크">
+            <h3>프로젝트</h3>
+            <a href="/#about">프로젝트 소개</a>
+            <a href="/#methodology">데이터 및 분석 방법</a>
+            <a href="https://github.com/Ahn-SooHyun/kbo-insight-ai"> GitHub </a>
+          </nav>
+        </div>
+
+        <div class="footer-bottom">
+          <p>© 2026 KBO Insight AI</p>
+          <p>
+            교육 및 연구 목적으로 제작된 비공식 서비스입니다. 모델 예측 결과는
+            실제 경기 결과를 보장하지 않습니다.
+          </p>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

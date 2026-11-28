@@ -1,0 +1,290 @@
+/* 선수 기록 조회 및 경기 기록 공통 디자인 */
+
+.player-selection-grid,
+.record-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+#player-search {
+  width: 100%;
+  min-width: 0;
+}
+
+.player-profile {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  background: #12233b;
+  color: #fff;
+  border-left: 6px solid var(--club-color, #2457a7);
+  border-radius: 14px;
+  padding: 26px;
+  margin-bottom: 18px;
+}
+
+.player-profile h2 {
+  font-size: clamp(26px, 4vw, 38px);
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.player-profile p {
+  margin: 0;
+  color: #c4d0e1;
+}
+
+.player-profile .profile-id {
+  font-size: 11px;
+  margin-top: 6px;
+}
+
+.player-profile .club-mark {
+  width: 75px;
+  height: 75px;
+  flex-shrink: 0;
+}
+
+.record-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 12px;
+  margin: 14px 0 18px;
+}
+
+.record-metric {
+  background: var(--preference-surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  min-width: 0;
+}
+
+.record-metric strong {
+  display: block;
+  font-size: 24px;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+  margin: 5px 0;
+}
+
+.record-metric small {
+  font-size: 11px;
+}
+
+#record-chart {
+  display: block;
+  width: 100%;
+  min-height: 160px;
+  max-height: 340px;
+}
+
+.record-table {
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.record-table td:first-child,
+.game-record-table td:nth-child(2) {
+  text-align: left;
+}
+
+.record-table th,
+.record-table td,
+.game-record-table th,
+.game-record-table td {
+  padding: 9px 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 경기 기록 */
+
+.lineup-grid.game-record-grid {
+  grid-template-columns: 1fr;
+  gap: 20px;
+}
+
+.game-record-table {
+  table-layout: auto;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.game-record-table td:first-child {
+  min-width: 64px;
+  font-weight: 700;
+}
+
+.game-record-table td:nth-child(2) {
+  min-width: 115px;
+}
+
+.game-record-table tr.current-batter {
+  background: var(--preference-selected);
+}
+
+.game-record-table tr.current-batter td:first-child {
+  color: var(--accent);
+}
+
+.player-name-button {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 3px 6px;
+  min-height: 30px;
+}
+
+.player-name-button:hover:not(:disabled),
+.player-name-button[aria-pressed="true"] {
+  background: var(--preference-selected);
+  border-color: var(--accent);
+}
+
+.record-warning {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  white-space: normal;
+  color: var(--muted);
+}
+
+.record-role-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.record-role-tabs button {
+  flex: 1;
+  min-height: 38px;
+}
+
+.record-role-tabs button[aria-pressed="true"] {
+  background: var(--preference-selected);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 750;
+}
+
+.record-history {
+  background: var(--preference-surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: 15px;
+}
+
+.record-history-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.record-history-item {
+  text-align: left;
+  min-width: 108px;
+}
+
+.record-history-item strong,
+.record-history-item small {
+  display: block;
+}
+
+.record-history-item small {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.player-detail-link {
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.player-detail-link:hover {
+  text-decoration: underline;
+}
+
+/* 경기장에 확인 가능한 참가자 이름을 표시한다. */
+
+.field .field-player-label {
+  fill: #fff;
+  stroke: #123e2b;
+  stroke-width: 3px;
+  paint-order: stroke fill;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.field .field-player-role {
+  fill: #e9f0e8;
+  stroke: #123e2b;
+  stroke-width: 2px;
+  paint-order: stroke fill;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.field-record-note {
+  font-size: 11px;
+  margin: 8px 0 0;
+}
+
+/* 모바일에서 메뉴와 기록표가 화면을 넘지 않도록 한다. */
+
+.site-nav {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 700px) {
+  .record-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .player-profile {
+    gap: 15px;
+    padding: 20px;
+  }
+
+  .player-profile .club-mark {
+    width: 58px;
+    height: 58px;
+  }
+
+  .record-filters,
+  .player-selection-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .record-metric strong {
+    font-size: 21px;
+  }
+
+  .site-nav a {
+    flex: 1;
+    padding: 8px 5px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .record-history-item {
+    flex: 1 1 calc(50% - 8px);
+    min-width: 0;
+  }
+
+  .record-metric {
+    padding: 11px;
+  }
+
+  .player-profile h2 {
+    font-size: 24px;
+  }
+}
