@@ -3,6 +3,19 @@
 const BASE_INTERVAL_MS = 1600;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+const TEAM_INFO = {
+  2001: { short: "KIA", name: "KIA 타이거즈" },
+  2002: { short: "KT", name: "KT 위즈" },
+  2003: { short: "LG", name: "LG 트윈스" },
+  2004: { short: "NC", name: "NC 다이노스" },
+  2005: { short: "SSG", name: "SSG 랜더스" },
+  2006: { short: "두산", name: "두산 베어스" },
+  2007: { short: "롯데", name: "롯데 자이언츠" },
+  2008: { short: "삼성", name: "삼성 라이온즈" },
+  2009: { short: "키움", name: "키움 히어로즈" },
+  2010: { short: "한화", name: "한화 이글스" },
+};
+
 const EVENT_NAMES = {
   single: "안타",
   double: "2루타",
@@ -24,10 +37,10 @@ const EVENT_NAMES = {
 };
 
 const REASONS = {
-  standard_state_unavailable: "표준 상태 품질 미지원",
-  m4_sample_missing: "M4 표본 없음",
-  m4_pair_invalid: "M4 전후 상태 연결 미지원",
-  m4_state_excluded: "M4 품질 기준 제외 상태",
+  standard_state_unavailable: "경기 상태 기록 미확인",
+  m4_sample_missing: "모델 입력 자료 없음",
+  m4_pair_invalid: "타석 전후 기록 연결 미확인",
+  m4_state_excluded: "예측에 필요한 데이터 품질 기준 미충족",
   home_half_end_unavailable: "홈 공격 종료 미확인",
   home_half_end_invalid: "홈 공격 종료 근거 불일치",
   home_half_omitted: "홈 공격 생략",
@@ -40,6 +53,17 @@ const ENDINGS = {
   confirmed_tie: "공식 무승부 종료",
   confirmed_three_outs: "공식 3아웃 종료",
   confirmed_partial_final: "공식 부분 반이닝 종료",
+};
+
+const ORDER_REASONS = {
+  unverified_plate_appearance: "미확인 타석",
+  invalid_participant: "선수 식별 근거 오류",
+  batting_order_conflict: "타순 연결 충돌",
+  record_sequence_gap: "타석 순서 누락",
+  game_start_unverified: "경기 시작 기록 미확인",
+  half_sequence_gap: "반이닝 순서 누락",
+  half_boundary_unverified: "반이닝 경계 미확인",
+  half_boundary_conflict: "반이닝 경계 충돌",
 };
 
 const state = {
@@ -93,7 +117,11 @@ function eventName(event) {
 }
 
 function halfName(half) {
-  return half === "top" ? "초" : "말";
+  if (half === "top") {
+    return "초";
+  }
+
+  return half === "bot" ? "말" : "미확인";
 }
 
 function participantName(player) {
@@ -109,8 +137,29 @@ function reasonName(reason) {
 }
 
 function notice(message, error = false) {
-  text("notice", message);
-  $("notice").classList.toggle("error", error);
+  for (const id of ["notice", "control-notice"]) {
+    text(id, message);
+    $(id).classList.toggle("error", error);
+  }
+}
+
+function teamInfo(game, side) {
+  const teamId = game?.[`${side}_team_id`];
+  const fallback = game?.[`${side}_team`] ?? (side === "away" ? "원정" : "홈");
+
+  return {
+    id: teamId,
+    short: TEAM_INFO[teamId]?.short ?? fallback,
+    name: TEAM_INFO[teamId]?.name ?? fallback,
+  };
+}
+
+function applyTeamColor(element, teamId) {
+  if (teamId != null) {
+    element.dataset.team = String(teamId);
+  } else {
+    delete element.dataset.team;
+  }
 }
 
 async function api(path, parameters = {}, signal = undefined) {
@@ -136,11 +185,10 @@ function option(select, value, label) {
 
   element.value = String(value);
   element.textContent = label;
-
   select.append(element);
 }
 
-/* 경기 선택 */
+/* 팀과 실제 경기 날짜 선택 */
 
 function fillSelect(id, placeholder, entries = []) {
   const select = $(id);
@@ -188,7 +236,6 @@ function selectTeam(teamId) {
   );
 
   resetDates();
-
   notice("선택한 팀의 경기 연도를 선택하세요.");
 }
 
@@ -216,7 +263,6 @@ async function loadGames() {
       return;
     }
 
-    // 홈 또는 원정으로 참가한 실제 경기만 선택한다.
     state.games = result.games.filter(
       (game) => game.home_team_id === teamId || game.away_team_id === teamId,
     );
@@ -309,7 +355,6 @@ function selectDay() {
   }
 
   const date = `${season}-${month}-${day}`;
-
   const games = state.games.filter((game) => game.date === date);
 
   fillSelect(
@@ -322,7 +367,6 @@ function selectDay() {
   );
 
   if (games.length === 1) {
-    // 해당 날짜에 경기가 하나뿐이면 자동으로 재생한다.
     $("game").value = games[0].game_id;
     loadGame();
     return;
@@ -335,7 +379,7 @@ function selectDay() {
   );
 }
 
-/* 비동기 요청과 재생 상태 관리 */
+/* 비동기 요청 및 재생 상태 */
 
 function beginRequest(kind) {
   if (state.request) {
@@ -376,10 +420,9 @@ function cancelRequest(kind = null) {
     return;
   }
 
-  // 요청을 먼저 분리하여 늦게 도착한 응답을 폐기한다.
+  // 오래된 응답이 현재 화면을 변경하지 않도록 먼저 분리한다.
   state.request = null;
   request.controller.abort();
-
   updateControls();
 }
 
@@ -407,6 +450,8 @@ function clearGame() {
   state.gameId = null;
   state.replay = null;
   state.fullAnalysis = null;
+
+  $("technical-details").open = false;
 
   renderAll();
 }
@@ -444,7 +489,11 @@ function updateControls() {
     button.disabled = !ready;
   }
 
-  text("play", state.playing ? "일시정지" : "재생");
+  const playLabel = state.playing ? "일시정지" : "재생";
+
+  text("play", playLabel);
+  $("play").dataset.playing = String(state.playing);
+  $("play").setAttribute("aria-label", playLabel);
 }
 
 function schedulePlayback() {
@@ -477,7 +526,6 @@ function schedulePlayback() {
 
     await moveReplay("next", {}, true);
 
-    // 이전 재생 루프가 새로운 재생을 덮어쓰지 않게 한다.
     if (state.playing && state.playbackEpoch === epoch) {
       schedulePlayback();
     }
@@ -513,6 +561,7 @@ function setTab(tab) {
 
   if (tab === "replay") {
     cancelFullAnalysis();
+    $("technical-details").open = false;
   }
 
   $("replay-panel").hidden = tab !== "replay";
@@ -539,7 +588,6 @@ async function loadGame() {
   }
 
   state.gameId = gameId;
-
   const request = beginRequest("load");
 
   if (!request) {
@@ -564,12 +612,10 @@ async function loadGame() {
     }
 
     state.replay = data;
-
     finishRequest(request);
     setTab("replay");
 
     notice("경기를 불러왔습니다. 자동 재생을 시작합니다.");
-
     startPlayback();
   } catch (error) {
     if (isCurrentRequest(request)) {
@@ -617,8 +663,7 @@ async function moveReplay(move, extra = {}, automatic = false) {
 
     state.replay = data;
 
-    // 위치가 바뀌면 전체 분석을 해제하고
-    // 현재 재생 경계 기준으로 다시 표시한다.
+    // 이동 후에는 전체 분석이 아닌 현재 위치의 자료를 사용한다.
     state.fullAnalysis = null;
 
     finishRequest(request);
@@ -673,7 +718,7 @@ async function requestFullAnalysis() {
       return;
     }
 
-    // 전체 경기 분석은 별도 상태에만 보관한다.
+    // 전체 경기 자료는 별도 분석 상태에만 보관한다.
     state.fullAnalysis = data;
 
     renderAnalysis();
@@ -694,11 +739,52 @@ function selectPlay(boundary) {
   }
 
   setTab("replay");
-
   moveReplay("stay", { boundary });
 }
 
-/* 리플레이 화면 표시 */
+/* 스코어보드와 타석 */
+
+function renderScoreboard(data) {
+  const current = data?.current;
+  const post = current?.post;
+
+  for (const side of ["away", "home"]) {
+    const team = teamInfo(data?.game, side);
+
+    text(`${side}-name`, team.name);
+    text(`${side}-mark`, team.short);
+
+    applyTeamColor($(`${side}-mark`), team.id);
+  }
+
+  text("game-date", data?.game.date);
+
+  text(
+    "inning-label",
+    current ? `${current.inning}회 ${halfName(current.half)}` : "재생 시작 전",
+  );
+
+  text("away-score", post?.away_score);
+  text("home-score", post?.home_score);
+
+  text(
+    "game-status",
+    data?.record_end
+      ? data.ending.confirmed
+        ? "경기 종료"
+        : "기록 종료"
+      : current
+        ? "경기 재생 중"
+        : "재생 준비",
+  );
+
+  text(
+    "attack-team",
+    current ? `${current.attacking_team} 공격` : "공격팀 미확인",
+  );
+
+  applyTeamColor($("attack-team"), current?.attacking_team_id);
+}
 
 function renderBases(post) {
   const bases = post?.bases ?? [];
@@ -741,113 +827,48 @@ function renderBases(post) {
   text("runners", occupied.join(" · ") || "주자 없음");
 }
 
-function renderTimeline(data) {
-  const container = $("timeline");
-  container.replaceChildren();
+function renderMeter(id, value) {
+  const meter = $(id);
 
-  if (!data?.events.length) {
-    const element = document.createElement("span");
+  meter.hidden = !Number.isFinite(value);
 
-    element.className = "muted";
-    element.textContent = "재생 기록 없음";
-
-    container.append(element);
-    return;
-  }
-
-  const major = new Set(data.major_plays.map((play) => play.boundary));
-
-  for (const event of data.events) {
-    const button = document.createElement("button");
-
-    button.type = "button";
-
-    button.textContent =
-      `${event.inning}${halfName(event.half)}` + ` · ${event.pa_number}`;
-
-    button.title = eventName(event.event);
-
-    button.classList.toggle("current", event.boundary === data.boundary);
-
-    button.classList.toggle("major", major.has(event.boundary));
-
-    button.addEventListener("click", () => selectPlay(event.boundary));
-
-    container.append(button);
+  if (Number.isFinite(value)) {
+    meter.value = value;
+  } else {
+    meter.value = 0;
   }
 }
 
-function renderPlayers(data) {
-  for (const side of ["away", "home"]) {
-    text(
-      `${side}-lineup-title`,
-      data?.game[`${side}_team`] ?? (side === "away" ? "원정팀" : "홈팀"),
-    );
-
-    const starter = data?.starters[side];
-
-    text(
-      `${side}-starter`,
-      starter
-        ? `관측 선발: ${starter.name} (${starter.method})`
-        : "선발투수 미확인",
-    );
-
-    const list = $(`${side}-lineup`);
-
-    list.replaceChildren();
-
-    for (const batter of data?.lineup[side] ?? []) {
-      const element = document.createElement("li");
-
-      element.textContent = participantName(batter);
-      list.append(element);
-    }
-  }
-}
-
-function renderReplay() {
-  const data = state.replay;
+function renderMatchup(data) {
   const current = data?.current;
-  const post = current?.post;
-
-  text("away-name", data?.game.away_team ?? "원정");
-  text("home-name", data?.game.home_team ?? "홈");
-
-  text(
-    "inning-label",
-    current
-      ? `${current.inning}회 ${halfName(current.half)}`
-      : data
-        ? "재생 시작 전"
-        : "경기 선택 전",
-  );
-
-  text("away-score", post?.away_score);
-  text("home-score", post?.home_score);
 
   text("batter", participantName(current?.batter));
   text("pitcher", participantName(current?.pitcher));
 
   if (current?.participant_changed) {
-    text(
-      "batter",
-      `${participantName(current.batter)} → ` +
-        participantName(current.end_batter),
-    );
+    if (current.batter?.player_id !== current.end_batter?.player_id) {
+      text(
+        "batter",
+        `${participantName(current.batter)} → ` +
+          participantName(current.end_batter),
+      );
+    }
 
-    text(
-      "pitcher",
-      `${participantName(current.pitcher)} → ` +
-        participantName(current.end_pitcher),
-    );
+    if (current.pitcher?.player_id !== current.end_pitcher?.player_id) {
+      text(
+        "pitcher",
+        `${participantName(current.pitcher)} → ` +
+          participantName(current.end_pitcher),
+      );
+    }
   }
 
+  const side = current?.half === "bot" ? "home" : "away";
+  const slot = current ? data?.batting_order?.[side]?.current_slot : null;
+
+  text("batter-order", slot ? `${slot}번 · 기록 기반` : "타순 미확인");
+
   text("event-name", current ? eventName(current.event) : "—");
-
-  text("position", `타석 ${data?.pa_number ?? 0}`);
-
-  renderBases(post);
 
   const prediction = current?.m4.prediction;
   const change = prediction ? prediction.wpa * 100 : null;
@@ -858,50 +879,209 @@ function renderReplay() {
   );
 
   text("pre-wp", percent(prediction?.pre.win_probability));
-
   text("post-wp", percent(prediction?.post.win_probability));
-
   text("wpa", points(change));
+
+  renderMeter("pre-meter", prediction?.pre.win_probability);
+  renderMeter("post-meter", prediction?.post.win_probability);
 
   changeClass($("wpa"), change);
 
   text(
     "model-reason",
     prediction
-      ? `저장 M4 · ${prediction.post.win_method}`
+      ? "검증된 M4 모델로 계산한 결과입니다."
       : current
-        ? reasonName(current.m4.reason)
-        : "모델 지원 상태 미확인",
+        ? `${reasonName(current.m4.reason)} · 예측 미지원`
+        : "타석 재생 후 예측값을 확인할 수 있습니다.",
   );
+}
 
-  text(
-    "model-evidence",
-    current
-      ? JSON.stringify(
-          {
-            pair_id: current.pair_id,
-            source: current.source,
-            model: data.model,
-            m4: current.m4,
-            ending: data.ending,
-          },
-          null,
-          2,
-        )
-      : "—",
-  );
+/* 반이닝별 타임라인 */
+
+function renderTimeline(data) {
+  const container = $("timeline");
+  container.replaceChildren();
+
+  if (!data?.events.length) {
+    const element = document.createElement("span");
+
+    element.className = "muted";
+    element.textContent = "재생 기록 없음";
+    container.append(element);
+
+    return;
+  }
+
+  const major = new Set(data.major_plays.map((play) => play.boundary));
+
+  const groups = new Map();
+
+  for (const event of data.events) {
+    const key = `${event.inning}:${event.half}`;
+
+    if (!groups.has(key)) {
+      groups.set(key, []);
+    }
+
+    groups.get(key).push(event);
+  }
+
+  for (const events of groups.values()) {
+    const first = events[0];
+    const group = document.createElement("div");
+    const label = document.createElement("div");
+    const team = document.createElement("span");
+    const plays = document.createElement("div");
+
+    group.className = "timeline-group";
+    label.className = "timeline-group-label";
+    plays.className = "timeline-plays";
+
+    label.textContent = `${first.inning}회 ${halfName(first.half)}`;
+    team.textContent = `${first.attacking_team} 공격`;
+
+    label.append(team);
+
+    for (const event of events) {
+      const button = document.createElement("button");
+
+      button.type = "button";
+      button.textContent = String(event.pa_number);
+      button.title = eventName(event.event);
+
+      button.setAttribute(
+        "aria-label",
+        `${event.inning}회 ${halfName(event.half)}, ` +
+          `${event.pa_number}번째 타석`,
+      );
+
+      button.classList.toggle("current", event.boundary === data.boundary);
+
+      button.classList.toggle("major", major.has(event.boundary));
+
+      if (event.boundary === data.boundary) {
+        button.setAttribute("aria-current", "step");
+      }
+
+      button.addEventListener("click", () => selectPlay(event.boundary));
+
+      plays.append(button);
+    }
+
+    group.append(label, plays);
+    container.append(group);
+  }
+}
+
+/* 출전 선수 및 타순 */
+
+function orderStatus(order) {
+  if (!order || order.status === "not_started") {
+    return "아직 확인된 타순이 없습니다.";
+  }
+
+  if (order.interrupted) {
+    const reason = ORDER_REASONS[order.reason] ?? "근거 미확인";
+
+    return `${reason} · 이후 타순 복원 중단`;
+  }
+
+  if (order.status === "all_slots_observed") {
+    return "9개 타순 관측 완료 · 공식 타순 미확인";
+  }
+
+  const count = order.slots.filter((slot) => slot.players.length > 0).length;
+
+  return `${count}/9개 타순 관측`;
+}
+
+function renderBattingOrder(side, order) {
+  const body = $(`${side}-order`);
+  body.replaceChildren();
+
+  text(`${side}-order-status`, orderStatus(order));
+
+  const slots =
+    order?.slots ??
+    Array.from({ length: 9 }, (_, index) => ({
+      order: index + 1,
+      players: [],
+    }));
+
+  for (const slot of slots) {
+    const row = document.createElement("tr");
+    const players = slot.players;
+    const latest = players.at(-1);
+
+    row.classList.toggle("unobserved", !latest);
+
+    row.classList.toggle("current-batter", order?.current_slot === slot.order);
+
+    tableCell(row, String(slot.order));
+
+    tableCell(row, latest ? participantName(latest) : "미관측");
+
+    tableCell(
+      row,
+      players.length > 1
+        ? players.slice(0, -1).map(participantName).join(" → ")
+        : "—",
+    );
+
+    body.append(row);
+  }
+}
+
+function renderPlayers(data) {
+  for (const side of ["away", "home"]) {
+    const team = teamInfo(data?.game, side);
+    const starter = data?.starters[side];
+    const players = data?.lineup[side] ?? [];
+
+    text(`${side}-lineup-title`, team.name);
+
+    applyTeamColor($(`${side}-lineup-card`), team.id);
+
+    // 내부 method 식별자는 API에만 보존한다.
+    text(`${side}-starter`, starter ? participantName(starter) : "미확인");
+
+    text(`${side}-count`, `${players.length}명`);
+
+    renderBattingOrder(side, data?.batting_order?.[side]);
+
+    const list = $(`${side}-lineup`);
+    list.replaceChildren();
+
+    for (const player of players) {
+      const element = document.createElement("li");
+
+      element.textContent = participantName(player);
+      list.append(element);
+    }
+  }
+}
+
+function renderReplay() {
+  const data = state.replay;
+  const current = data?.current;
+
+  renderScoreboard(data);
+  renderBases(current?.post);
+  renderMatchup(data);
+  renderTimeline(data);
+  renderPlayers(data);
+
+  text("position", `타석 ${data?.pa_number ?? 0}`);
 
   $("pa-input").value = data?.pa_number ?? 0;
   $("inning-input").value = current?.inning ?? 1;
+  $("half-input").value = current?.half ?? "top";
 
-  // 승인된 M4 시즌 규칙에 맞춰 이닝 선택 상한을 설정한다.
   $("inning-input").max = data?.game.season >= 2025 ? 11 : 12;
-
-  renderTimeline(data);
-  renderPlayers(data);
 }
 
-/* 경기 분석 그래프와 표 */
+/* 경기 분석 */
 
 function svgElement(name, attrs, content = null) {
   const element = document.createElementNS(SVG_NS, name);
@@ -919,7 +1099,6 @@ function svgElement(name, attrs, content = null) {
 
 function renderChart(innings) {
   const svg = $("wp-chart");
-
   svg.replaceChildren();
 
   const left = 55;
@@ -1007,7 +1186,6 @@ function renderChart(innings) {
     );
 
     svg.append(point);
-
     previous = inning;
   }
 
@@ -1072,7 +1250,6 @@ function analysisData() {
 
 function renderInningRows(innings) {
   const body = $("inning-rows");
-
   body.replaceChildren();
 
   for (const inning of innings) {
@@ -1108,7 +1285,6 @@ function renderInningRows(innings) {
 
 function renderMajorRows(plays) {
   const body = $("major-rows");
-
   body.replaceChildren();
 
   for (const play of plays) {
@@ -1122,7 +1298,6 @@ function renderMajorRows(plays) {
     tableCell(row, eventName(play.event));
     tableCell(row, percent(play.pre_win_probability));
     tableCell(row, percent(play.post_win_probability));
-
     tableCell(row, points(play.wpa_pp), play.wpa_pp);
 
     body.append(row);
@@ -1141,7 +1316,6 @@ function renderComparison() {
   );
 
   const container = $("compare-result");
-
   container.replaceChildren();
 
   if (innings.length < 2 || !first || !second) {
@@ -1155,7 +1329,6 @@ function renderComparison() {
   }
 
   const title = document.createElement("h3");
-
   title.textContent = `${first.inning}회 vs ${second.inning}회`;
 
   container.append(title);
@@ -1187,7 +1360,6 @@ function renderComparison() {
       : `홈 승리 확률 차이: ${points(difference)}`;
 
   changeClass(change, difference);
-
   container.append(change);
 }
 
@@ -1222,6 +1394,31 @@ function resetCompareOptions(innings) {
   }
 }
 
+function renderEvidence(data) {
+  const current = data?.current;
+
+  text(
+    "model-evidence",
+    current
+      ? JSON.stringify(
+          {
+            mode: data.mode,
+            boundary: data.boundary,
+            pair_id: current.pair_id,
+            source: current.source,
+            model: data.model,
+            m4: current.m4,
+            ending: data.ending,
+            starters: data.starters,
+            batting_order: data.batting_order,
+          },
+          null,
+          2,
+        )
+      : "확인 가능한 타석 근거가 없습니다.",
+  );
+}
+
 function renderAnalysis() {
   const data = analysisData();
   const innings = data?.innings ?? [];
@@ -1247,6 +1444,7 @@ function renderAnalysis() {
 
   resetCompareOptions(innings);
   renderComparison();
+  renderEvidence(data);
 }
 
 function renderAll() {
@@ -1255,7 +1453,7 @@ function renderAll() {
   updateControls();
 }
 
-/* 화면 초기화와 사용자 이벤트 */
+/* 초기화 및 사용자 이벤트 */
 
 async function initialize() {
   renderAll();
@@ -1281,9 +1479,7 @@ async function initialize() {
     $("connection").title = `저장 예측기: ${health.predictor}`;
   } catch (error) {
     $("team-field").disabled = true;
-
     text("connection", "서버 연결 실패");
-
     notice(error.message, true);
   }
 }
@@ -1327,12 +1523,19 @@ $("previous-inning").addEventListener("click", () =>
 
 $("next-inning").addEventListener("click", () => moveReplay("next_inning"));
 
+// 직접 이동할 값을 입력하는 중에 자동 재생이
+// 입력 필드를 덮어쓰지 않도록 일시정지한다.
+for (const id of ["inning-input", "half-input", "pa-input"]) {
+  $(id).addEventListener("focus", stopPlayback);
+}
+
 $("seek-inning").addEventListener("click", () => {
   const input = $("inning-input");
 
   if (input.reportValidity()) {
     moveReplay("inning", {
       inning: input.value,
+      half: $("half-input").value,
     });
   }
 });
@@ -1351,14 +1554,12 @@ $("full-analysis").addEventListener("click", requestFullAnalysis);
 
 $("prefix-analysis").addEventListener("click", () => {
   cancelFullAnalysis();
-
   renderAll();
 
   notice("현재 재생 위치 기준 분석으로 돌아왔습니다.");
 });
 
 $("compare-a").addEventListener("change", renderComparison);
-
 $("compare-b").addEventListener("change", renderComparison);
 
 window.addEventListener("pagehide", () => {

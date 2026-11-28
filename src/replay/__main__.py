@@ -10,6 +10,7 @@ import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 from .data import ReplayError, ReplayService
+from .presentation import add_presentation, half_boundary
 from ..settings import SettingsError, load_settings
 
 
@@ -20,12 +21,12 @@ DEFAULT_PORT = 8765
 MAX_QUERY_FIELDS = 8
 WEB_ROOT = Path(__file__).resolve().parent / "web"
 
-# 명시적으로 등록된 HTML 및 정적 자원만 제공한다.
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/replay": ("replay.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/site.css": ("site.css", "text/css; charset=utf-8"),
+    "/broadcast.css": ("broadcast.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
 }
 
@@ -126,7 +127,6 @@ class ReplayHandler(BaseHTTPRequestHandler):
             self.wfile.write(content)
 
         except (BrokenPipeError, ConnectionResetError):
-            # 페이지 이동이나 재생 취소로 연결이 종료될 수 있다.
             LOGGER.info("브라우저가 응답 연결을 종료했습니다.")
 
     def send_json(
@@ -148,6 +148,65 @@ class ReplayHandler(BaseHTTPRequestHandler):
             content,
         )
 
+    def dispatch_replay(
+        self,
+        params: dict[str, list[str]],
+    ) -> object:
+        """기존 재생 API와 명시적 반이닝 이동을 처리한다."""
+        allow_query(
+            params,
+            {"game_id", "boundary", "move", "inning", "half"},
+        )
+
+        service = self.server.service
+        game_id = query_value(params, "game_id")
+        boundary = query_value(params, "boundary")
+        move = query_value(params, "move", "stay")
+
+        if len(game_id) > 64 or len(boundary) > 96:
+            raise ReplayError("경기 식별자 길이 오류")
+
+        if move == "inning":
+            inning = query_integer(params, "inning")
+
+            if "half" in params:
+                half = query_value(params, "half")
+
+                target = half_boundary(
+                    service.standard_path,
+                    game_id,
+                    boundary,
+                    inning,
+                    half,
+                )
+
+                # 기존 조회 서비스가 목적지의 경기와 경계를
+                # 다시 검증하도록 하여 동일한 추론 경로를 사용한다.
+                payload = service.replay(
+                    game_id,
+                    target,
+                    "stay",
+                )
+
+                return add_presentation(payload)
+
+        else:
+            if "inning" in params or "half" in params:
+                raise ReplayError(
+                    "이닝 이동에만 이닝과 초·말 인자를 사용합니다."
+                )
+
+            inning = None
+
+        payload = service.replay(
+            game_id,
+            boundary,
+            move,
+            inning,
+        )
+
+        return add_presentation(payload)
+
     def dispatch_api(
         self,
         path: str,
@@ -162,10 +221,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
         if path == "/api/seasons":
             allow_query(params, set())
-
-            return {
-                "seasons": service.seasons(),
-            }
+            return {"seasons": service.seasons()}
 
         if path == "/api/games":
             allow_query(params, {"season"})
@@ -177,34 +233,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
             }
 
         if path == "/api/replay":
-            allow_query(
-                params,
-                {"game_id", "boundary", "move", "inning"},
-            )
-
-            game_id = query_value(params, "game_id")
-            boundary = query_value(params, "boundary")
-            move = query_value(params, "move", "stay")
-
-            if len(game_id) > 64 or len(boundary) > 96:
-                raise ReplayError("경기 식별자 길이 오류")
-
-            if move == "inning":
-                inning = query_integer(params, "inning")
-            else:
-                if "inning" in params:
-                    raise ReplayError(
-                        "이닝 이동에만 이닝 인자를 사용합니다."
-                    )
-
-                inning = None
-
-            return service.replay(
-                game_id,
-                boundary,
-                move,
-                inning,
-            )
+            return self.dispatch_replay(params)
 
         raise ReplayError("등록되지 않은 API입니다.", 404)
 
@@ -224,6 +253,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
             try:
                 request = urlsplit(self.path)
+
             except ValueError as exc:
                 raise ReplayError(
                     "요청 URL 형식 오류"
@@ -247,7 +277,6 @@ class ReplayHandler(BaseHTTPRequestHandler):
                     content_type,
                     (WEB_ROOT / filename).read_bytes(),
                 )
-
                 return
 
             try:
@@ -259,16 +288,13 @@ class ReplayHandler(BaseHTTPRequestHandler):
                     errors="strict",
                     max_num_fields=MAX_QUERY_FIELDS,
                 )
+
             except ValueError as exc:
                 raise ReplayError(
                     "요청 인자 형식 또는 개수 오류"
                 ) from exc
 
-            result = self.dispatch_api(
-                request.path,
-                params,
-            )
-
+            result = self.dispatch_api(request.path, params)
             self.send_json(200, result)
 
         except ReplayError as exc:
@@ -338,7 +364,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         settings = load_settings(args.project_root)
-
         LOGGER.info("승인 자료 및 저장 M4를 검증합니다.")
 
         service = ReplayService.load(settings)
@@ -370,6 +395,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             try:
                 server.serve_forever()
+
             except KeyboardInterrupt:
                 LOGGER.info("사용자 요청으로 서버를 종료합니다.")
 

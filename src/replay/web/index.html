@@ -6,6 +6,7 @@
     <title>KBO Insight AI | 홈</title>
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/site.css" />
+    <link rel="stylesheet" href="/broadcast.css" />
   </head>
   <body>
     <header class="site-header portal-header">
@@ -26,11 +27,7 @@
       <section class="hero">
         <div class="hero-content">
           <p class="eyebrow">KBO BASEBALL ANALYTICS</p>
-
-          <h1>
-            기록으로 다시 보는 야구,<br />
-            확률로 읽는 경기의 흐름
-          </h1>
+          <h1>기록으로 다시 보는 야구,<br />확률로 읽는 경기의 흐름</h1>
 
           <p class="hero-description">
             KBO Insight AI는 실제 한국 프로야구 경기 기록과 머신러닝 예측 모델을
@@ -71,19 +68,16 @@
           <strong>6개</strong>
           <p>M1~M5, M3 타자·투수 분리</p>
         </article>
-
         <article class="panel overview-card">
           <span class="muted">리플레이 대상 시즌</span>
           <strong>2023~2026</strong>
           <p>검증된 정규시즌 기록</p>
         </article>
-
         <article class="panel overview-card">
           <span class="muted">M4 유효 타석 쌍</span>
           <strong>200,181</strong>
           <p>학습·검증·최종 평가 자료 합계</p>
         </article>
-
         <article class="panel overview-card">
           <span class="muted">M4 최종 평가 모집단</span>
           <strong>96,528</strong>
@@ -91,7 +85,7 @@
         </article>
       </section>
 
-      <section class="home-section">
+      <section id="about" class="home-section">
         <p class="eyebrow">ABOUT THE PROJECT</p>
         <h2>어떤 서비스인가요?</h2>
 
@@ -131,28 +125,27 @@
       <section id="performance" class="home-section">
         <p class="eyebrow">MODEL PERFORMANCE</p>
         <h2>경기 상황 가치 모델 성능</h2>
-
         <p class="muted">M4 · 2026년 고정 최종 Test · 유효 상태 96,528개</p>
 
         <div class="metric-summary-grid">
           <article class="panel home-metric">
             <span class="muted">승리 확률 Log loss</span>
             <strong>0.463950</strong>
-            <span class="positive"> 기준 0.471950보다 개선 </span>
+            <span class="positive">기준 0.471950보다 개선</span>
             <p class="muted">실제 승리 여부에 부여한 확률을 평가합니다.</p>
           </article>
 
           <article class="panel home-metric">
             <span class="muted">잔여 기대득점 MAE</span>
             <strong>0.621927</strong>
-            <span class="positive"> 기준 0.730868보다 개선 </span>
+            <span class="positive">기준 0.730868보다 개선</span>
             <p class="muted">잔여 실제 득점과 예측값의 평균 절대오차입니다.</p>
           </article>
 
           <article class="panel home-metric">
             <span class="muted">확률 신뢰도 ECE</span>
             <strong>0.008507</strong>
-            <span class="negative"> 기준 0.003629보다 악화 </span>
+            <span class="negative">기준 0.003629보다 악화</span>
             <p class="muted">예측 확률과 실제 발생 빈도의 차이를 평가합니다.</p>
           </article>
         </div>
@@ -257,9 +250,10 @@
         </div>
       </section>
 
-      <section class="panel home-section">
-        <p class="eyebrow">DATA & METHODOLOGY</p>
+      <section id="methodology" class="panel home-section">
+        <p class="eyebrow">DATA &amp; METHODOLOGY</p>
         <h2>데이터와 예측 방법</h2>
+
         <div class="feature-grid">
           <article>
             <h3>검증된 경기 자료</h3>
@@ -294,8 +288,41 @@
       </section>
     </main>
 
-    <footer class="shell footer">
-      KBO Insight AI · 대학 과제용 로컬 야구 분석 프로젝트
+    <footer class="site-footer">
+      <div class="shell">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/">
+              <span class="brand-symbol">K</span>
+              <span>KBO Insight AI</span>
+            </a>
+            <p>데이터로 이해하는 야구.</p>
+            <p>머신러닝 기반 한국 프로야구 경기 분석 프로젝트</p>
+          </div>
+
+          <nav class="footer-links" aria-label="서비스 링크">
+            <h3>서비스</h3>
+            <a href="/">홈</a>
+            <a href="/replay">경기 리플레이</a>
+            <a href="/#performance">모델 성능</a>
+          </nav>
+
+          <nav class="footer-links" aria-label="프로젝트 링크">
+            <h3>프로젝트</h3>
+            <a href="/#about">프로젝트 소개</a>
+            <a href="/#methodology">데이터 및 분석 방법</a>
+            <a href="https://github.com/Ahn-SooHyun/kbo-insight-ai"> GitHub </a>
+          </nav>
+        </div>
+
+        <div class="footer-bottom">
+          <p>© 2026 KBO Insight AI</p>
+          <p>
+            교육 및 연구 목적으로 제작된 비공식 서비스입니다. 모델 예측 결과는
+            실제 경기 결과를 보장하지 않습니다.
+          </p>
+        </div>
+      </div>
     </footer>
   </body>
 </html>

@@ -6,6 +6,7 @@
     <title>KBO Insight AI | 경기 리플레이</title>
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/site.css" />
+    <link rel="stylesheet" href="/broadcast.css" />
     <script src="/app.js" defer></script>
   </head>
   <body>
@@ -32,15 +33,12 @@
             팀과 경기 날짜를 선택하여 실제 경기의 흐름을 확인하세요.
           </p>
         </div>
-        <span id="connection" class="status"> 서버 확인 중 </span>
+        <span id="connection" class="status">서버 확인 중</span>
       </section>
 
       <section class="panel game-selection">
         <fieldset id="team-field" class="team-field" disabled>
-          <legend>
-            <span class="step-number">01</span>
-            팀 선택
-          </legend>
+          <legend><span class="step-number">01</span> 팀 선택</legend>
 
           <div class="team-grid">
             <button
@@ -147,28 +145,28 @@
 
         <div class="selection-grid">
           <label>
-            <span> <span class="step-number">02</span> 연도 </span>
+            <span><span class="step-number">02</span> 연도</span>
             <select id="season" disabled>
               <option value="">연도 선택</option>
             </select>
           </label>
 
           <label>
-            <span> <span class="step-number">03</span> 월 </span>
+            <span><span class="step-number">03</span> 월</span>
             <select id="month" disabled>
               <option value="">월 선택</option>
             </select>
           </label>
 
           <label>
-            <span> <span class="step-number">04</span> 일 </span>
+            <span><span class="step-number">04</span> 일</span>
             <select id="day" disabled>
               <option value="">일 선택</option>
             </select>
           </label>
 
           <label>
-            <span> <span class="step-number">05</span> 경기 </span>
+            <span><span class="step-number">05</span> 경기</span>
             <select id="game" disabled>
               <option value="">경기 선택</option>
             </select>
@@ -195,7 +193,42 @@
       </section>
 
       <div id="game-workspace" hidden>
-        <nav class="tabs" aria-label="경기 메뉴">
+        <section class="broadcast-scoreboard">
+          <div class="broadcast-meta">
+            <span id="game-date">—</span>
+            <span>정규시즌</span>
+            <span id="inning-label">재생 시작 전</span>
+          </div>
+
+          <div class="broadcast-match">
+            <div class="broadcast-team">
+              <span id="away-mark" class="club-mark">AWAY</span>
+              <div>
+                <span class="broadcast-label">AWAY</span>
+                <h2 id="away-name">원정</h2>
+              </div>
+            </div>
+
+            <div class="broadcast-result">
+              <div class="broadcast-numbers">
+                <strong id="away-score">—</strong>
+                <span>:</span>
+                <strong id="home-score">—</strong>
+              </div>
+              <span id="game-status">재생 준비</span>
+            </div>
+
+            <div class="broadcast-team home-team">
+              <span id="home-mark" class="club-mark">HOME</span>
+              <div>
+                <span class="broadcast-label">HOME</span>
+                <h2 id="home-name">홈</h2>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <nav class="tabs broadcast-tabs" aria-label="경기 메뉴">
           <button
             id="replay-tab"
             class="tab active"
@@ -204,7 +237,6 @@
           >
             리플레이
           </button>
-
           <button
             id="analysis-tab"
             class="tab"
@@ -216,28 +248,18 @@
         </nav>
 
         <section id="replay-panel">
-          <div class="replay-layout">
-            <section class="panel scoreboard">
-              <p id="inning-label" class="eyebrow centered">경기 선택 전</p>
-
-              <div class="score">
+          <div class="broadcast-grid">
+            <section class="panel field-panel">
+              <div class="section-heading">
                 <div>
-                  <span class="muted">AWAY</span>
-                  <h2 id="away-name">원정</h2>
-                  <strong id="away-score">—</strong>
+                  <p class="eyebrow">FIELD STATUS</p>
+                  <h2>경기 상황</h2>
                 </div>
-
-                <span class="colon">:</span>
-
-                <div>
-                  <span class="muted">HOME</span>
-                  <h2 id="home-name">홈</h2>
-                  <strong id="home-score">—</strong>
-                </div>
+                <span id="attack-team" class="attack-indicator">—</span>
               </div>
 
               <svg
-                class="field"
+                class="field broadcast-field"
                 viewBox="0 0 320 245"
                 role="img"
                 aria-label="야구장 주자 상태"
@@ -284,147 +306,279 @@
                 <text x="262" y="155" text-anchor="middle">1루</text>
               </svg>
 
-              <div class="outs" aria-label="아웃 수">
-                <span>OUT</span>
-                <span id="out1" class="out"></span>
-                <span id="out2" class="out"></span>
-                <span id="out3" class="out"></span>
-                <strong id="outs-text">—</strong>
+              <div class="field-status">
+                <div class="outs" aria-label="아웃 수">
+                  <span>OUT</span>
+                  <span id="out1" class="out"></span>
+                  <span id="out2" class="out"></span>
+                  <span id="out3" class="out"></span>
+                  <strong id="outs-text">—</strong>
+                </div>
+                <span id="runners" class="muted">주자 미확인</span>
               </div>
+            </section>
 
-              <p id="runners" class="muted centered">주자 미확인</p>
+            <section class="panel matchup-panel">
+              <p class="eyebrow">PLATE APPEARANCE</p>
+              <h2>현재 타석</h2>
 
-              <div class="participants">
+              <div class="matchup-players">
                 <div>
                   <span class="muted">타자</span>
                   <strong id="batter">—</strong>
+                  <span id="batter-order" class="muted">타순 미확인</span>
                 </div>
+                <span class="matchup-vs">VS</span>
                 <div>
                   <span class="muted">투수</span>
                   <strong id="pitcher">—</strong>
+                  <span class="muted">수비팀</span>
                 </div>
               </div>
 
               <div class="event-display">
-                <span class="muted">현재 타석 결과</span>
+                <span class="muted">타석 결과</span>
                 <strong id="event-name">—</strong>
               </div>
+
+              <div class="prediction-section">
+                <div class="section-heading">
+                  <h3>AI 승리 확률</h3>
+                  <span id="perspective" class="muted">공격팀 관점</span>
+                </div>
+
+                <div class="metric-grid probability-grid">
+                  <div>
+                    <span class="muted">타석 직전</span>
+                    <strong id="pre-wp">—</strong>
+                    <meter
+                      id="pre-meter"
+                      min="0"
+                      max="1"
+                      value="0"
+                      hidden
+                    ></meter>
+                  </div>
+                  <div>
+                    <span class="muted">타석 직후</span>
+                    <strong id="post-wp">—</strong>
+                    <meter
+                      id="post-meter"
+                      min="0"
+                      max="1"
+                      value="0"
+                      hidden
+                    ></meter>
+                  </div>
+                </div>
+
+                <div class="wpa-box">
+                  <span>승리 확률 변화</span>
+                  <strong id="wpa">—</strong>
+                </div>
+
+                <p id="model-reason" class="prediction-note">
+                  모델 지원 상태 미확인
+                </p>
+
+                <p class="muted probability-note">
+                  표시된 확률은 공격팀의 실제 승리 확률을 추정한 값입니다. 상대
+                  팀의 승리 확률을 보수로 계산하지 않습니다.
+                </p>
+              </div>
             </section>
-
-            <aside class="panel">
-              <p class="eyebrow">MODEL INSIGHT</p>
-              <h2>현재 타석 승리 확률</h2>
-              <p id="perspective" class="muted">공격팀 관점</p>
-
-              <div class="metric-grid">
-                <div>
-                  <span class="muted">타석 직전</span>
-                  <strong id="pre-wp">—</strong>
-                </div>
-                <div>
-                  <span class="muted">타석 직후</span>
-                  <strong id="post-wp">—</strong>
-                </div>
-              </div>
-
-              <div class="wpa-box">
-                <span>승리 확률 변화</span>
-                <strong id="wpa">—</strong>
-              </div>
-
-              <p id="model-reason" class="muted">모델 지원 상태 미확인</p>
-
-              <p class="muted">
-                승리 확률은 무승부를 제외한 승률이 아닙니다. 상대 팀의 승리
-                확률을 보수로 계산하지 않습니다.
-              </p>
-
-              <details>
-                <summary>타석·모델 근거</summary>
-                <pre id="model-evidence">—</pre>
-              </details>
-            </aside>
           </div>
 
-          <section class="panel controls">
+          <section class="panel controls broadcast-controls">
             <div class="section-heading">
-              <h2>재생 제어</h2>
-              <span id="position" class="muted">타석 0</span>
+              <div>
+                <p class="eyebrow">REPLAY CONTROL</p>
+                <h2>경기 재생</h2>
+              </div>
+              <span id="position" class="position-indicator">타석 0</span>
             </div>
 
-            <div class="control-row">
-              <button id="previous-inning">이전 이닝</button>
-              <button id="previous-pa">이전 타석</button>
-              <button id="play" class="primary">재생</button>
-              <button id="next-pa">다음 타석</button>
-              <button id="next-inning">다음 이닝</button>
+            <div class="transport">
+              <button id="previous-inning" class="transport-button">
+                <span class="transport-icon" aria-hidden="true">◀|</span>
+                <span>이전 이닝</span>
+              </button>
 
-              <label>
-                속도
+              <button id="previous-pa" class="transport-button">
+                <span class="transport-icon" aria-hidden="true">‹</span>
+                <span>이전 타석</span>
+              </button>
+
+              <button
+                id="play"
+                class="primary transport-play"
+                data-playing="false"
+                aria-label="재생"
+              >
+                재생
+              </button>
+
+              <button id="next-pa" class="transport-button">
+                <span class="transport-icon" aria-hidden="true">›</span>
+                <span>다음 타석</span>
+              </button>
+
+              <button id="next-inning" class="transport-button">
+                <span class="transport-icon" aria-hidden="true">|▶</span>
+                <span>다음 이닝</span>
+              </button>
+            </div>
+
+            <div class="seek-grid">
+              <div class="seek-group">
+                <label for="inning-input">이닝 직접 이동</label>
+                <div class="seek-inputs">
+                  <input
+                    id="inning-input"
+                    type="number"
+                    min="1"
+                    max="12"
+                    value="1"
+                    required
+                    aria-label="이닝 번호"
+                  />
+                  <select id="half-input" aria-label="이닝 초 또는 말">
+                    <option value="top">초</option>
+                    <option value="bot">말</option>
+                  </select>
+                  <button id="seek-inning">이동</button>
+                </div>
+              </div>
+
+              <div class="seek-group">
+                <label for="pa-input">타석 직접 이동</label>
+                <div class="seek-inputs">
+                  <input
+                    id="pa-input"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value="0"
+                    required
+                  />
+                  <button id="seek-pa">이동</button>
+                </div>
+              </div>
+
+              <div class="seek-group">
+                <label for="speed">재생 속도</label>
                 <select id="speed">
                   <option value="0.5">0.5×</option>
                   <option value="1" selected>1×</option>
                   <option value="2">2×</option>
                   <option value="4">4×</option>
                 </select>
-              </label>
+              </div>
             </div>
 
-            <div class="control-row">
-              <label>
-                이닝 직접 이동
-                <input
-                  id="inning-input"
-                  type="number"
-                  min="1"
-                  max="12"
-                  value="1"
-                  required
-                />
-              </label>
-              <button id="seek-inning">이닝 이동</button>
+            <p id="control-notice" class="muted" role="status"></p>
 
-              <label>
-                타석 직접 이동
-                <input
-                  id="pa-input"
-                  type="number"
-                  min="0"
-                  step="1"
-                  value="0"
-                  required
-                />
-              </label>
-              <button id="seek-pa">타석 이동</button>
+            <div class="timeline-heading">
+              <h3>이닝별 타임라인</h3>
+              <div class="timeline-legend">
+                <span><i class="legend-current"></i>현재 타석</span>
+                <span><i class="legend-major"></i>주요 타석</span>
+              </div>
             </div>
 
-            <h3>재생된 타석</h3>
-            <div id="timeline" class="timeline">
+            <div id="timeline" class="timeline inning-timeline">
               <span class="muted">재생 기록 없음</span>
             </div>
           </section>
 
-          <section class="panel">
-            <h2>관측 선수 정보</h2>
-
-            <p class="muted">
-              현재 재생 경계까지 확인된 선수만 표시합니다. 공식 선발 타순과 수비
-              포지션은 미확인입니다.
-            </p>
-
-            <div class="two-columns">
+          <section class="panel players-panel">
+            <div class="section-heading">
               <div>
-                <h3 id="away-lineup-title">원정팀</h3>
-                <p id="away-starter">선발투수 미확인</p>
-                <ul id="away-lineup" class="lineup"></ul>
+                <p class="eyebrow">GAME LINEUP</p>
+                <h2>경기 출전 선수</h2>
               </div>
-
-              <div>
-                <h3 id="home-lineup-title">홈팀</h3>
-                <p id="home-starter">선발투수 미확인</p>
-                <ul id="home-lineup" class="lineup"></ul>
-              </div>
+              <span class="muted">현재 재생 시점 기준</span>
             </div>
+
+            <div class="lineup-grid">
+              <article id="away-lineup-card" class="lineup-card">
+                <header class="club-header">
+                  <h3 id="away-lineup-title">원정팀</h3>
+                  <span>AWAY</span>
+                </header>
+
+                <div class="starter-card">
+                  <span class="muted">선발투수 · 기록 기준</span>
+                  <strong id="away-starter">미확인</strong>
+                </div>
+
+                <div class="lineup-content">
+                  <h3>기록 기반 타순</h3>
+                  <p id="away-order-status" class="muted">관측 전</p>
+
+                  <div class="table-scroll">
+                    <table class="batting-order-table">
+                      <thead>
+                        <tr>
+                          <th>타순</th>
+                          <th>마지막 관측 타자</th>
+                          <th>이전 관측 타자</th>
+                        </tr>
+                      </thead>
+                      <tbody id="away-order"></tbody>
+                    </table>
+                  </div>
+
+                  <div class="observed-heading">
+                    <h3>전체 관측 타자</h3>
+                    <span id="away-count" class="muted">0명</span>
+                  </div>
+                  <ul id="away-lineup" class="lineup player-chips"></ul>
+                </div>
+              </article>
+
+              <article id="home-lineup-card" class="lineup-card">
+                <header class="club-header">
+                  <h3 id="home-lineup-title">홈팀</h3>
+                  <span>HOME</span>
+                </header>
+
+                <div class="starter-card">
+                  <span class="muted">선발투수 · 기록 기준</span>
+                  <strong id="home-starter">미확인</strong>
+                </div>
+
+                <div class="lineup-content">
+                  <h3>기록 기반 타순</h3>
+                  <p id="home-order-status" class="muted">관측 전</p>
+
+                  <div class="table-scroll">
+                    <table class="batting-order-table">
+                      <thead>
+                        <tr>
+                          <th>타순</th>
+                          <th>마지막 관측 타자</th>
+                          <th>이전 관측 타자</th>
+                        </tr>
+                      </thead>
+                      <tbody id="home-order"></tbody>
+                    </table>
+                  </div>
+
+                  <div class="observed-heading">
+                    <h3>전체 관측 타자</h3>
+                    <span id="home-count" class="muted">0명</span>
+                  </div>
+                  <ul id="home-lineup" class="lineup player-chips"></ul>
+                </div>
+              </article>
+            </div>
+
+            <p class="muted lineup-note">
+              타순은 유효한 타석 기록을 순서대로 연결한 복원 결과이며, 공식 선발
+              타순이 아닙니다. 누락이나 충돌이 발생하면 추가 복원을 중단합니다.
+              수비 포지션과 공식 교체 유형은 확인되지 않았습니다.
+            </p>
           </section>
         </section>
 
@@ -479,7 +633,6 @@
 
           <section class="panel">
             <h2>승리 확률 변화가 큰 타석</h2>
-
             <p class="muted">
               동일 공격팀의 타석 전후 WPA 절댓값 기준입니다. 타석을 선택하면
               해당 리플레이 장면으로 이동합니다.
@@ -505,29 +658,70 @@
 
           <section class="panel">
             <h2>두 이닝 비교</h2>
-
             <div class="control-row">
               <label>
                 기준 이닝
                 <select id="compare-a"></select>
               </label>
-
               <label>
                 비교 이닝
                 <select id="compare-b"></select>
               </label>
             </div>
-
             <div id="compare-result" class="comparison">
               비교할 이닝이 없습니다.
             </div>
+          </section>
+
+          <section class="panel technical-panel">
+            <details id="technical-details">
+              <summary>모델 예측 상세 정보</summary>
+              <p class="muted">
+                현재 분석 범위의 마지막 타석에 대한 실제 모델 입력·출력과 자료
+                추적 근거입니다.
+              </p>
+              <pre id="model-evidence">—</pre>
+            </details>
           </section>
         </section>
       </div>
     </main>
 
-    <footer class="shell footer">
-      KBO Insight AI · 승인된 표준 검증 자료 · 저장 M4
+    <footer class="site-footer">
+      <div class="shell">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand" href="/">
+              <span class="brand-symbol">K</span>
+              <span>KBO Insight AI</span>
+            </a>
+            <p>데이터로 이해하는 야구.</p>
+            <p>머신러닝 기반 한국 프로야구 경기 분석 프로젝트</p>
+          </div>
+
+          <nav class="footer-links" aria-label="서비스 링크">
+            <h3>서비스</h3>
+            <a href="/">홈</a>
+            <a href="/replay">경기 리플레이</a>
+            <a href="/#performance">모델 성능</a>
+          </nav>
+
+          <nav class="footer-links" aria-label="프로젝트 링크">
+            <h3>프로젝트</h3>
+            <a href="/#about">프로젝트 소개</a>
+            <a href="/#methodology">데이터 및 분석 방법</a>
+            <a href="https://github.com/Ahn-SooHyun/kbo-insight-ai"> GitHub </a>
+          </nav>
+        </div>
+
+        <div class="footer-bottom">
+          <p>© 2026 KBO Insight AI</p>
+          <p>
+            교육 및 연구 목적으로 제작된 비공식 서비스입니다. 모델 예측 결과는
+            실제 경기 결과를 보장하지 않습니다.
+          </p>
+        </div>
+      </div>
     </footer>
   </body>
 </html>
