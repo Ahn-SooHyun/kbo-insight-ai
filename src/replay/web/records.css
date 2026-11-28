@@ -8,6 +8,11 @@
   margin-bottom: 16px;
 }
 
+#player-search {
+  width: 100%;
+  min-width: 0;
+}
+
 .player-profile {
   display: flex;
   align-items: center;
@@ -23,6 +28,7 @@
 .player-profile h2 {
   font-size: clamp(26px, 4vw, 38px);
   margin: 4px 0;
+  overflow-wrap: anywhere;
 }
 
 .player-profile p {
@@ -38,6 +44,7 @@
 .player-profile .club-mark {
   width: 75px;
   height: 75px;
+  flex-shrink: 0;
 }
 
 .record-metric-grid {
@@ -118,24 +125,32 @@
   background: var(--preference-selected);
 }
 
+.game-record-table tr.current-batter td:first-child {
+  color: var(--accent);
+}
+
 .player-name-button {
   background: transparent;
-  border: 0;
+  border: 1px solid transparent;
   color: var(--accent);
   font-size: 13px;
   font-weight: 700;
   padding: 3px 6px;
+  min-height: 30px;
 }
 
-.player-name-button:hover,
+.player-name-button:hover:not(:disabled),
 .player-name-button[aria-pressed="true"] {
   background: var(--preference-selected);
+  border-color: var(--accent);
 }
 
 .record-warning {
   display: block;
   font-size: 10px;
   font-weight: 400;
+  white-space: normal;
+  color: var(--muted);
 }
 
 .record-role-tabs {
@@ -199,7 +214,7 @@
 
 /* 경기장에 확인 가능한 참가자 이름을 표시한다. */
 
-.field-player-label {
+.field .field-player-label {
   fill: #fff;
   stroke: #123e2b;
   stroke-width: 3px;
@@ -208,12 +223,13 @@
   font-weight: 700;
 }
 
-.field-player-role {
+.field .field-player-role {
   fill: #e9f0e8;
   stroke: #123e2b;
   stroke-width: 2px;
   paint-order: stroke fill;
   font-size: 8px;
+  font-weight: 700;
 }
 
 .field-record-note {
@@ -221,7 +237,7 @@
   margin: 8px 0 0;
 }
 
-/* 모바일에서 메뉴 및 가로 기록표가 화면을 넘지 않도록 한다. */
+/* 모바일에서 메뉴와 기록표가 화면을 넘지 않도록 한다. */
 
 .site-nav {
   flex-wrap: wrap;
@@ -255,5 +271,20 @@
     flex: 1;
     padding: 8px 5px;
     font-size: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .record-history-item {
+    flex: 1 1 calc(50% - 8px);
+    min-width: 0;
+  }
+
+  .record-metric {
+    padding: 11px;
+  }
+
+  .player-profile h2 {
+    font-size: 24px;
   }
 }

@@ -1,8 +1,9 @@
 """검증된 선수 기록과 재생 경계 기준 경기 기록을 조회한다."""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from contextlib import closing
 from pathlib import Path
+import sqlite3
 
 from .data import (
     SEASONS,
@@ -43,6 +44,21 @@ ROLE_COUNTS = {
 OBSERVED_COUNTS = {
     "hitter": ("pa", *COMMON_COUNTS),
     "pitcher": ("bf", *COMMON_COUNTS, "outs", "pitches"),
+}
+
+RATE_KEYS = (
+    "avg", "obp", "slg", "ops", "iso",
+    "k_pct", "bb_pct", "whip", "k9",
+    "bb9", "hr9", "kbb",
+)
+
+BASE_COLUMNS = ("post_on_1b", "post_on_2b", "post_on_3b")
+
+TOTAL_BASES = {
+    "single": 1,
+    "double": 2,
+    "triple": 3,
+    "home_run": 4,
 }
 
 
@@ -87,31 +103,33 @@ def empty_counts(role: str) -> Row:
     return result
 
 
-def apply_result(counts: Row, role: str, event: str) -> None:
+def apply_result(
+    counts: Row,
+    role: str,
+    event: str,
+    amount: int = 1,
+) -> None:
     """표준 타석 결과 코드의 관측 기록을 누적한다."""
     if event not in PA_EVENTS:
         raise ValueError(f"지원하지 않는 타석 결과: {event}")
 
-    counts["pa" if role == "hitter" else "bf"] += 1
-    counts["ab"] += int(event not in NON_AB_EVENTS)
-    counts["hits"] += int(event in HIT_EVENTS)
-    counts["home_runs"] += int(event == "home_run")
-    counts["walks"] += int(event == "walk")
-    counts["hbp"] += int(event == "hit_by_pitch")
-    counts["strikeouts"] += int(event == "strikeout")
-    counts["singles"] += int(event == "single")
-    counts["doubles"] += int(event == "double")
-    counts["triples"] += int(event == "triple")
-    counts["sac_fly"] += int(event == "sac_fly")
-    counts["sac_bunt"] += int(event == "sac_bunt")
-    counts["double_play"] += int(event == "double_play")
+    if type(amount) is not int or amount < 1:
+        raise ValueError("타석 집계 개수가 올바르지 않습니다.")
 
-    counts["total_bases"] += {
-        "single": 1,
-        "double": 2,
-        "triple": 3,
-        "home_run": 4,
-    }.get(event, 0)
+    counts["pa" if role == "hitter" else "bf"] += amount
+    counts["ab"] += amount * int(event not in NON_AB_EVENTS)
+    counts["hits"] += amount * int(event in HIT_EVENTS)
+    counts["home_runs"] += amount * int(event == "home_run")
+    counts["walks"] += amount * int(event == "walk")
+    counts["hbp"] += amount * int(event == "hit_by_pitch")
+    counts["strikeouts"] += amount * int(event == "strikeout")
+    counts["singles"] += amount * int(event == "single")
+    counts["doubles"] += amount * int(event == "double")
+    counts["triples"] += amount * int(event == "triple")
+    counts["sac_fly"] += amount * int(event == "sac_fly")
+    counts["sac_bunt"] += amount * int(event == "sac_bunt")
+    counts["double_play"] += amount * int(event == "double_play")
+    counts["total_bases"] += amount * TOTAL_BASES.get(event, 0)
 
 
 def calculate_rates(counts: Row, role: str) -> Row:
@@ -152,6 +170,7 @@ def calculate_rates(counts: Row, role: str) -> Row:
             if slugging is not None and average is not None
             else None
         )
+
         return result
 
     outs = counts["outs"]
@@ -169,7 +188,7 @@ def calculate_rates(counts: Row, role: str) -> Row:
 
 
 def player_names(
-    db,
+    db: sqlite3.Connection,
     season: int,
     team: int,
 ) -> dict[str, str]:
@@ -196,18 +215,22 @@ def list_players(path: Path, team: int, role: str) -> list[Row]:
     with closing(open_readonly(path)) as db:
         rows = db.execute(
             """
-            SELECT DISTINCT p.player_id, g.season, o.name
-            FROM player_games p
-            JOIN eligible_games g USING (game_id)
+            WITH roster AS (
+                SELECT DISTINCT p.player_id, g.season, p.team_id
+                FROM player_games p
+                JOIN eligible_games g USING (game_id)
+                WHERE p.team_id = ?
+                  AND p.role = ?
+                  AND g.competition = 'regular'
+                  AND g.season BETWEEN ? AND ?
+            )
+            SELECT r.player_id, r.season, o.name
+            FROM roster r
             LEFT JOIN player_observations o
-              ON o.player_id = p.player_id
-             AND o.season = g.season
-             AND o.team_id = p.team_id
-            WHERE p.team_id = ?
-              AND p.role = ?
-              AND g.competition = 'regular'
-              AND g.season BETWEEN ? AND ?
-            ORDER BY p.player_id, g.season, o.name
+              ON o.player_id = r.player_id
+             AND o.season = r.season
+             AND o.team_id = r.team_id
+            ORDER BY r.player_id, r.season, o.name
             """,
             (team, role, min(SEASONS), max(SEASONS)),
         ).fetchall()
@@ -217,7 +240,6 @@ def list_players(path: Path, team: int, role: str) -> list[Row]:
 
     for row in rows:
         player_id = row["player_id"]
-
         seasons[player_id].add(row["season"])
 
         if row["name"]:
@@ -264,11 +286,11 @@ def observed_counts(row: Row, role: str) -> Row:
 
 
 def extra_result_counts(
-    db,
+    db: sqlite3.Connection,
     player_id: str,
     role: str,
 ) -> dict[tuple[str, str], Row]:
-    """원본에서 귀속이 확인된 타석 결과를 경기·초말별로 집계한다."""
+    """귀속 후보가 확인된 타석 결과를 경기·초말별로 집계한다."""
     column = (
         "credited_batter_candidate"
         if role == "hitter"
@@ -293,29 +315,42 @@ def extra_result_counts(
         key = (row["game_id"], row["half"])
         counts = result.setdefault(key, empty_counts(role))
 
-        for _ in range(row["total"]):
-            apply_result(counts, role, row["event"])
+        apply_result(
+            counts,
+            role,
+            row["event"],
+            row["total"],
+        )
 
     return result
 
 
-def direct_pitching_counts(
-    db,
-    row: Row,
-    counts: Row,
-) -> None:
-    """선수 ID와 구성 기록이 일치하는 직접 투수 기록만 채택한다."""
-    candidates = db.execute(
+def pitching_candidates(
+    db: sqlite3.Connection,
+    player_id: str,
+) -> dict[tuple[str, int], list[Row]]:
+    """선수의 직접 투수 기록을 한 번 조회하여 경기별로 묶는다."""
+    result = defaultdict(list)
+
+    for row in db.execute(
         """
         SELECT *
         FROM direct_pitching_candidates
-        WHERE game_id = ?
-          AND team_id = ?
-          AND hf_candidate_id = ?
+        WHERE hf_candidate_id = ?
         """,
-        (row["game_id"], row["team_id"], row["player_id"]),
-    ).fetchall()
+        (player_id,),
+    ):
+        key = (row["game_id"], row["team_id"])
+        result[key].append(dict(row))
 
+    return dict(result)
+
+
+def direct_pitching_counts(
+    candidates: list[Row],
+    counts: Row,
+) -> None:
+    """선수·경기·팀 및 구성 기록이 일치하는 직접 기록만 채택한다."""
     if len(candidates) != 1:
         return
 
@@ -338,18 +373,24 @@ def direct_pitching_counts(
     ):
         return
 
-    for key in ("runs", "earned_runs"):
-        value = direct[key]
+    runs = direct["runs"]
+    earned = direct["earned_runs"]
 
-        if type(value) is int and value >= 0:
-            counts[key] = value
+    # 자책점이 실점보다 큰 기록 등 비정상 조합은 채택하지 않는다.
+    if (
+        type(runs) is int
+        and type(earned) is int
+        and 0 <= earned <= runs
+    ):
+        counts["runs"] = runs
+        counts["earned_runs"] = earned
 
     if direct["is_starter"] in (0, 1):
         counts["starts"] = direct["is_starter"]
 
 
 def summarize(rows: list[Row], role: str) -> Row:
-    """채택된 경기의 분자·분모를 합산하고 지원율을 보존한다."""
+    """채택된 경기의 분자·분모를 합산하고 지원 범위를 보존한다."""
     admitted = [row for row in rows if row["admitted"]]
     result = {}
 
@@ -404,8 +445,8 @@ def player_record(
     if not player_id or len(player_id) > 128:
         raise ReplayError("선수 식별자가 올바르지 않습니다.")
 
-    # 전체 소속팀 통계를 요청하더라도 선택 팀과 역할의
-    # 실제 소속 이력이 없는 선수는 조회할 수 없다.
+    # 전체 소속팀 조회도 선택 팀과 역할에 실제 관측 이력이
+    # 있는 선수만 허용한다.
     matches = [
         player
         for player in list_players(path, team, role)
@@ -413,7 +454,10 @@ def player_record(
     ]
 
     if len(matches) != 1:
-        raise ReplayError("선택 팀과 역할의 선수 기록이 없습니다.", 404)
+        raise ReplayError(
+            "선택 팀과 역할의 선수 기록이 없습니다.",
+            404,
+        )
 
     player = matches[0]
 
@@ -436,12 +480,20 @@ def player_record(
                   AND (? = 'all' OR p.team_id = ?)
                 ORDER BY g.date, p.game_id, p.team_id
                 """,
-                (player_id, role, min(SEASONS), max(SEASONS),
-                 scope, team),
+                (
+                    player_id, role, min(SEASONS),
+                    max(SEASONS), scope, team,
+                ),
             )
         ]
 
         extras = extra_result_counts(db, player_id, role)
+
+        direct = (
+            pitching_candidates(db, player_id)
+            if role == "pitcher"
+            else {}
+        )
 
         rows = []
 
@@ -450,7 +502,6 @@ def player_record(
 
             if row["admitted"]:
                 counts = observed_counts(row, role)
-
                 home = row["team_id"] == row["home_team_id"]
 
                 half = (
@@ -461,13 +512,12 @@ def player_record(
 
                 detail = extras.get((row["game_id"], half))
 
-                # 추가 스탯은 기존 검증 집계와 구성값이
-                # 모두 일치하는 경우에만 연결한다.
                 compare = (
                     "pa" if role == "hitter" else "bf",
                     *COMMON_COUNTS,
                 )
 
+                # 추가 기록은 기존 품질 채택 집계와 일치해야 한다.
                 if detail is not None and all(
                     detail[key] == counts[key] for key in compare
                 ):
@@ -475,7 +525,12 @@ def player_record(
                         counts[key] = detail[key]
 
                 if role == "pitcher":
-                    direct_pitching_counts(db, row, counts)
+                    key = (row["game_id"], row["team_id"])
+
+                    direct_pitching_counts(
+                        direct.get(key, []),
+                        counts,
+                    )
 
             opponent = (
                 row["away_team_id"]
@@ -549,6 +604,44 @@ def player_record(
     }
 
 
+def participant_ids(
+    row: Row,
+    pitch_rows: list[Row],
+    role: str,
+    pitch_complete: bool,
+) -> list[str]:
+    """시작·종료 및 유효 투구에서 확인된 참가자를 순서대로 반환한다."""
+    prefix = "batter" if role == "hitter" else "pitcher"
+
+    ids = [row[f"start_{prefix}_id"]]
+
+    if pitch_complete:
+        ids.extend(
+            pitch[f"{prefix}_id"] for pitch in pitch_rows
+        )
+
+    ids.append(row[f"end_{prefix}_id"])
+
+    return list(dict.fromkeys(ids))
+
+
+def complete_pitch_rows(row: Row, pitches: list[Row]) -> bool:
+    """관측 투구 행 수와 순서, 중복 여부를 확인한다."""
+    numbers = [pitch["pitch_number"] for pitch in pitches]
+
+    return (
+        row["pitch_order_valid"] == 1
+        and len(pitches) == row["physical_pitch_rows"]
+        and len(numbers) == len(set(numbers))
+        and all(
+            pitch["order_valid"] == 1
+            and bool(pitch["batter_id"])
+            and bool(pitch["pitcher_id"])
+            for pitch in pitches
+        )
+    )
+
+
 def game_records(
     path: Path,
     game_id: str,
@@ -608,24 +701,24 @@ def game_records(
             )
         ]
 
-        # 투구 자료는 양의 실제 투구 행만 사용한다.
-        # 투구 순서가 확인되지 않은 표본은 집계에서 제외한다.
         pitch_rows = db.execute(
             """
-            SELECT t.pa_number, t.pitcher_id, COUNT(*) AS total,
-                   SUM(t.order_valid <> 1) AS invalid_rows
-            FROM pitches t
-            WHERE t.game_id = ?
-              AND t.pa_number <= ?
-              AND t.pitch_number > 0
-            GROUP BY t.pa_number, t.pitcher_id
+            SELECT pa_number, pitch_number, batter_id,
+                   pitcher_id, order_valid
+            FROM pitches
+            WHERE game_id = ?
+              AND pa_number <= ?
+              AND pitch_number > 0
+            ORDER BY pa_number, pitch_number
             """,
             (game_id, position),
         ).fetchall()
 
         names = {
             side: player_names(
-                db, game["season"], game[f"{side}_team_id"],
+                db,
+                game["season"],
+                game[f"{side}_team_id"],
             )
             for side in ("away", "home")
         }
@@ -637,6 +730,18 @@ def game_records(
 
     teams = {
         side: {"hitter": {}, "pitcher": {}}
+        for side in ("away", "home")
+    }
+
+    # 양의 연속 타석 번호에서 실제 행이 빠져 있으면
+    # 누락 타석의 소속 선수나 결과를 추측할 수 없다.
+    missing_pa = max(0, position - len(rows))
+
+    incomplete = {
+        side: {
+            "hitter": missing_pa > 0,
+            "pitcher": missing_pa > 0,
+        }
         for side in ("away", "home")
     }
 
@@ -663,11 +768,14 @@ def game_records(
 
     for row in rows:
         number = row["pa_number"]
+
         attack = "home" if row["half"] == "bot" else "away"
         defense = "away" if attack == "home" else "home"
 
         if not row["eligible"]:
             excluded += 1
+            incomplete[attack]["hitter"] = True
+            incomplete[defense]["pitcher"] = True
             field = None
             continue
 
@@ -679,21 +787,42 @@ def game_records(
         if not valid_result:
             unverified_results += 1
 
-        for role, side, prefix, credit_column in (
-            ("hitter", attack, "batter", "credited_batter_candidate"),
-            ("pitcher", defense, "pitcher", "credited_pitcher_candidate"),
-        ):
-            player_ids = list(dict.fromkeys((
-                row[f"start_{prefix}_id"],
-                row[f"end_{prefix}_id"],
-            )))
+        current_pitches = pitches.get(number, [])
+        pitch_complete = complete_pitch_rows(row, current_pitches)
 
+        batter_ids = participant_ids(
+            row, current_pitches, "hitter", pitch_complete,
+        )
+
+        pitcher_ids = participant_ids(
+            row, current_pitches, "pitcher", pitch_complete,
+        )
+
+        if row["participant_changed"] and not pitch_complete:
+            incomplete[attack]["hitter"] = True
+            incomplete[defense]["pitcher"] = True
+
+        for role, side, ids, credit_column in (
+            (
+                "hitter",
+                attack,
+                batter_ids,
+                "credited_batter_candidate",
+            ),
+            (
+                "pitcher",
+                defense,
+                pitcher_ids,
+                "credited_pitcher_candidate",
+            ),
+        ):
             credited = row[credit_column] if valid_result else None
 
-            if credited is not None and credited not in player_ids:
+            # 중간 참가자가 관측된 경우 임의로 결과를 귀속하지 않는다.
+            if len(ids) != 1 or credited not in ids:
                 credited = None
 
-            for player_id in player_ids:
+            for player_id in ids:
                 item = record(side, role, player_id)
                 assigned = player_id == credited
 
@@ -707,49 +836,26 @@ def game_records(
                 })
 
                 if assigned:
-                    apply_result(item["counts"], role, row["event"])
+                    apply_result(
+                        item["counts"],
+                        role,
+                        row["event"],
+                    )
                 else:
                     item["uncredited"] += 1
-
-        pitcher_ids = set((
-            row["start_pitcher_id"],
-            row["end_pitcher_id"],
-        ))
-
-        current_pitches = pitches.get(number, [])
-
-        pitcher_ids.update(
-            item["pitcher_id"] for item in current_pitches
-        )
-
-        pitch_complete = (
-            row["pitch_order_valid"] == 1
-            and sum(item["total"] for item in current_pitches)
-                == row["physical_pitch_rows"]
-            and not any(
-                item["invalid_rows"] for item in current_pitches
-            )
-        )
-
-        for pitcher_id in pitcher_ids:
-            item = record(defense, "pitcher", pitcher_id)
-
-            if pitch_complete:
-                item["counts"]["pitches"] += sum(
-                    pitch["total"]
-                    for pitch in current_pitches
-                    if pitch["pitcher_id"] == pitcher_id
-                )
-            else:
-                item["unknown_pitches"] += 1
 
         pre_outs = row["pre_outs"]
         post_outs = row["post_outs"]
 
+        # 타자가 교체되었더라도 투수가 동일하고 전체 투구를
+        # 검증할 수 있다면 해당 투수의 아웃 귀속은 가능하다.
         outs_supported = (
             row["state_valid"] == 1
-            and row["participant_changed"] == 0
             and len(pitcher_ids) == 1
+            and (
+                row["participant_changed"] == 0
+                or pitch_complete
+            )
             and type(pre_outs) is int
             and type(post_outs) is int
             and 0 <= pre_outs <= post_outs <= 3
@@ -757,6 +863,14 @@ def game_records(
 
         for pitcher_id in pitcher_ids:
             item = record(defense, "pitcher", pitcher_id)
+
+            if pitch_complete:
+                item["counts"]["pitches"] += sum(
+                    pitch["pitcher_id"] == pitcher_id
+                    for pitch in current_pitches
+                )
+            else:
+                item["unknown_pitches"] += 1
 
             if outs_supported:
                 item["counts"]["outs"] += post_outs - pre_outs
@@ -769,10 +883,9 @@ def game_records(
             "outs": row["post_outs"],
             "bases": [
                 participant(attack, row[column])
-                if row[column] is not None else None
-                for column in (
-                    "post_on_1b", "post_on_2b", "post_on_3b",
-                )
+                if row[column] is not None
+                else None
+                for column in BASE_COLUMNS
             ],
         }
 
@@ -786,32 +899,36 @@ def game_records(
 
             for item in players.values():
                 counts = dict(item["counts"])
+                partial = incomplete[side][role]
 
                 if role == "pitcher":
-                    if item["unknown_outs"]:
+                    if item["unknown_outs"] or partial:
                         counts["outs"] = None
 
-                    if item["unknown_pitches"]:
+                    if item["unknown_pitches"] or partial:
                         counts["pitches"] = None
 
                 stats = calculate_rates(counts, role)
 
-                # 귀속이 불명확한 타석은 관측 개수와 구분한다.
-                # 완전한 비율 기록으로 표현하지 않는다.
-                if item["uncredited"]:
-                    for key in (
-                        "avg", "obp", "slg", "ops", "iso",
-                        "k_pct", "bb_pct", "whip", "k9",
-                        "bb9", "hr9", "kbb",
-                    ):
+                # 부분 관측 개수는 남기되 완전한 비율 성적으로
+                # 해석될 수 있는 값은 제공하지 않는다.
+                if item["uncredited"] or partial:
+                    for key in RATE_KEYS:
                         if key in stats:
                             stats[key] = None
 
                 items.append({
                     **{
-                        key: value for key, value in item.items()
+                        key: value
+                        for key, value in item.items()
                         if key != "counts"
                     },
+                    "partial": bool(
+                        partial
+                        or item["uncredited"]
+                        or item["unknown_outs"]
+                        or item["unknown_pitches"]
+                    ),
                     "stats": stats,
                 })
 
@@ -823,6 +940,7 @@ def game_records(
         "pa_number": position,
         "coverage": {
             "visible_pa": len(rows),
+            "missing_pa": missing_pa,
             "excluded_states": excluded,
             "unverified_results": unverified_results,
             "kind": "observed_prefix",

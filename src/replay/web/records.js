@@ -39,6 +39,25 @@
     ["bb_pct", "볼넷률", "BB%", "percent"],
   ];
 
+  const PITCHER_LABELS = {
+    ab: "상대 타수",
+    hits: "피안타",
+    singles: "피1루타",
+    doubles: "피2루타",
+    triples: "피3루타",
+    home_runs: "피홈런",
+    strikeouts: "탈삼진",
+    sac_fly: "허용 희생플라이",
+    sac_bunt: "허용 희생번트",
+    double_play: "유도 병살",
+    total_bases: "허용 루타",
+    avg: "피안타율",
+    obp: "피출루율",
+    slg: "피장타율",
+    ops: "피OPS",
+    k_pct: "탈삼진율",
+  };
+
   const METRICS = {
     hitter: [
       ["games", "관측 경기", "G"],
@@ -52,30 +71,12 @@
       ["outs", "투구 이닝", "IP", "innings"],
       ["pitches", "투구 수", "NP"],
       ["bf", "상대 타자", "BF"],
-      ...COMMON.map((metric) => {
-        const [key, label, short, format] = metric;
-
-        const labels = {
-          ab: "상대 타수",
-          hits: "피안타",
-          singles: "피1루타",
-          doubles: "피2루타",
-          triples: "피3루타",
-          home_runs: "피홈런",
-          strikeouts: "탈삼진",
-          sac_fly: "허용 희생플라이",
-          sac_bunt: "허용 희생번트",
-          double_play: "유도 병살",
-          total_bases: "허용 루타",
-          avg: "피안타율",
-          obp: "피출루율",
-          slg: "피장타율",
-          ops: "피OPS",
-          k_pct: "탈삼진율",
-        };
-
-        return [key, labels[key] ?? label, short, format];
-      }),
+      ...COMMON.map(([key, label, short, format]) => [
+        key,
+        PITCHER_LABELS[key] ?? label,
+        short,
+        format,
+      ]),
       ["runs", "실점", "R"],
       ["earned_runs", "자책점", "ER"],
       ["era", "평균자책점", "ERA", 2],
@@ -158,7 +159,15 @@
       return "미확인";
     }
 
-    return player.name ?? player.aliases?.join(" / ") ?? player.player_id;
+    if (player.name) {
+      return player.name;
+    }
+
+    if (player.aliases?.length) {
+      return player.aliases.join(" / ");
+    }
+
+    return player.player_id ? `${player.player_id} (이름 미확인)` : "미확인";
   }
 
   function formatValue(value, format) {
@@ -167,6 +176,10 @@
     }
 
     if (format === "innings") {
+      if (!Number.isInteger(value) || value < 0) {
+        return "—";
+      }
+
       return `${Math.floor(value / 3)}.${value % 3}`;
     }
 
@@ -224,6 +237,27 @@
     return node;
   }
 
+  /**
+   * 연도·월 그래프에서 관측되지 않은 기간을 건너뛰어
+   * 선으로 연결하지 않는다. 경기별 그래프는 관측 경기 순서다.
+   */
+  function consecutivePeriods(previous, current, period) {
+    if (period === "career") {
+      return Number(current.key) - Number(previous.key) === 1;
+    }
+
+    if (period === "year") {
+      const monthIndex = (key) => {
+        const [year, month] = key.split("-").map(Number);
+        return year * 12 + month;
+      };
+
+      return monthIndex(current.key) - monthIndex(previous.key) === 1;
+    }
+
+    return true;
+  }
+
   /* 선수 기록 페이지 */
 
   function initializePlayers() {
@@ -242,15 +276,30 @@
     const scope = $("record-scope");
     const metric = $("record-metric");
 
+    const filters = [period, year, month, scope];
+
     let teamId = null;
     let roster = [];
     let detail = null;
     let request = null;
     let desiredPlayer = null;
+    let loadingRecord = false;
+    let resumeRequest = false;
 
     function cancel() {
       request?.abort();
       request = null;
+      loadingRecord = false;
+    }
+
+    function setRecordLoading(loading) {
+      loadingRecord = loading;
+
+      for (const field of filters) {
+        field.disabled = loading;
+      }
+
+      metric.disabled = loading || !detail || metric.options.length === 0;
     }
 
     function notice(message, error = false) {
@@ -260,8 +309,17 @@
 
     function clearDetail() {
       detail = null;
+
       $("player-detail").hidden = true;
       $("player-empty").hidden = false;
+
+      $("record-metrics").replaceChildren();
+      $("record-table").tHead.replaceChildren();
+      $("record-table").tBodies[0].replaceChildren();
+      $("record-chart").replaceChildren();
+
+      metric.replaceChildren();
+      setRecordLoading(false);
     }
 
     function resetRoster() {
@@ -283,7 +341,9 @@
       }
 
       resetRoster();
+
       teamId = id;
+      desiredPlayer = null;
       role.value = "";
       role.disabled = false;
 
@@ -358,20 +418,23 @@
 
         roster = data.players;
         search.disabled = roster.length === 0;
+
         filterRoster();
 
+        const linkedPlayer = desiredPlayer;
+        desiredPlayer = null;
+
         if (
-          desiredPlayer &&
-          roster.some((player) => player.player_id === desiredPlayer)
+          linkedPlayer &&
+          roster.some((player) => player.player_id === linkedPlayer)
         ) {
-          select.value = desiredPlayer;
-          desiredPlayer = null;
+          select.value = linkedPlayer;
           loadRecord(true);
-        } else {
-          desiredPlayer = null;
+        } else if (linkedPlayer) {
+          notice("선택 팀과 유형에 연결된 선수 기록이 없습니다.", true);
         }
       } catch (error) {
-        if (!controller.signal.aborted) {
+        if (request === controller && !controller.signal.aborted) {
           notice(error.message, true);
         }
       } finally {
@@ -413,15 +476,18 @@
 
     function renderMetrics(data) {
       const container = $("record-metrics");
+
       container.replaceChildren();
 
       for (const [key, label, short, format] of METRICS[role.value]) {
         const card = element("article", null, "record-metric");
+
         card.append(
           element("span", label, "muted"),
           element("strong", formatValue(data.stats[key], format)),
           element("small", short, "muted"),
         );
+
         container.append(card);
       }
 
@@ -447,8 +513,7 @@
       const columns = METRICS[role.value];
       const header = element("tr");
 
-      header.append(element("th", "기간"));
-      header.append(element("th", "채택/관측 경기"));
+      header.append(element("th", "기간"), element("th", "채택/관측 경기"));
 
       for (const [, label, short] of columns) {
         const th = element("th", short);
@@ -476,6 +541,16 @@
         body.append(row);
       }
 
+      if (!data.periods.length) {
+        const row = element("tr");
+        const cell = element("td", "조회 가능한 기간별 기록이 없습니다.");
+
+        cell.colSpan = columns.length + 2;
+
+        row.append(cell);
+        body.append(row);
+      }
+
       text(
         "period-table-title",
         {
@@ -488,9 +563,10 @@
 
     function renderChart() {
       const chart = $("record-chart");
+
       chart.replaceChildren();
 
-      if (!detail) {
+      if (!detail || loadingRecord) {
         return;
       }
 
@@ -499,6 +575,21 @@
       );
 
       if (!definition) {
+        text("record-chart-label", "지원 지표 없음");
+
+        chart.append(
+          svg(
+            "text",
+            {
+              x: 400,
+              y: 145,
+              "text-anchor": "middle",
+              class: "chart-label",
+            },
+            "지원되는 기록이 없습니다.",
+          ),
+        );
+
         return;
       }
 
@@ -521,6 +612,7 @@
             "지원되는 기록이 없습니다.",
           ),
         );
+
         return;
       }
 
@@ -529,21 +621,27 @@
       const top = 20;
       const bottom = 250;
       const max = Math.max(...known, 0);
+      const min = Math.min(...known, 0);
 
-      const ceiling =
-        format === "innings" || format === undefined
-          ? Math.max(4, Math.ceil(max / 4) * 4)
-          : Math.max(max * 1.12, 0.01);
+      const integerAxis = format === "innings" || format === undefined;
+
+      const ceiling = integerAxis
+        ? Math.max(4, Math.ceil(max / 4) * 4)
+        : Math.max(max * 1.12, 0.01);
+
+      // ISO 등 음수 입력이 들어오는 경우도 축에서 잘리지 않게 한다.
+      const floor = min < 0 ? min * 1.12 : 0;
 
       const x = (index) =>
         values.length === 1
           ? (left + right) / 2
           : left + ((right - left) * index) / (values.length - 1);
 
-      const y = (value) => bottom - ((bottom - top) * value) / ceiling;
+      const y = (value) =>
+        bottom - ((bottom - top) * (value - floor)) / (ceiling - floor);
 
       for (let index = 0; index <= 4; index += 1) {
-        const value = (ceiling * index) / 4;
+        const value = floor + ((ceiling - floor) * index) / 4;
 
         chart.append(
           svg("line", {
@@ -595,7 +693,10 @@
           return;
         }
 
-        if (previous !== null) {
+        if (
+          previous !== null &&
+          consecutivePeriods(previous.item, item, period.value)
+        ) {
           chart.append(
             svg("line", {
               x1: x(previous.index),
@@ -619,7 +720,7 @@
         );
 
         chart.append(point);
-        previous = { index, value };
+        previous = { index, value, item };
       });
     }
 
@@ -629,10 +730,18 @@
       const team = TEAMS.find((item) => item[0] === teamId);
 
       $("player-profile").dataset.team = String(teamId);
+
       text("profile-mark", team[1]);
       text("profile-team", `${team[2]} · 선택 팀`);
       text("profile-name", playerName(data.player));
-      text("profile-role", role.value === "hitter" ? "타자" : "투수");
+
+      text(
+        "profile-role",
+        role.value === "hitter"
+          ? "타자 · 타석 관측 이력"
+          : "투수 · 투구 관측 이력",
+      );
+
       text("profile-id", `선수 ID: ${data.player.player_id}`);
 
       updatePeriods(data);
@@ -648,28 +757,25 @@
 
       metric.replaceChildren();
 
-      // 실제 조회 범위에서 적어도 하나의 값이 존재하는
-      // 지표만 그래프 선택 항목으로 제공한다.
       for (const [key, label] of METRICS[role.value]) {
         if (data.periods.some((item) => Number.isFinite(item.stats[key]))) {
           addOption(metric, key, label);
         }
       }
 
+      const defaultMetric = role.value === "hitter" ? "avg" : "era";
+
       if (
         [...metric.options].some((option) => option.value === previousMetric)
       ) {
         metric.value = previousMetric;
       } else if (
-        [...metric.options].some(
-          (option) =>
-            option.value === (role.value === "hitter" ? "avg" : "era"),
-        )
+        [...metric.options].some((option) => option.value === defaultMetric)
       ) {
-        metric.value = role.value === "hitter" ? "avg" : "era";
+        metric.value = defaultMetric;
       }
 
-      metric.disabled = metric.options.length === 0;
+      setRecordLoading(false);
 
       renderMetrics(data);
       renderTable(data);
@@ -691,8 +797,12 @@
 
       if (reset) {
         clearDetail();
+
         period.value = "career";
         scope.value = "all";
+
+        year.replaceChildren();
+        month.replaceChildren();
       }
 
       const params = {
@@ -723,27 +833,48 @@
       const controller = new AbortController();
       request = controller;
 
+      // 이전 결과가 새 조회 조건의 결과로 보이지 않게 한다.
       $("record-metrics").replaceChildren();
+      $("record-table").tHead.replaceChildren();
       $("record-table").tBodies[0].replaceChildren();
       $("record-chart").replaceChildren();
+
+      text("record-heading", "기록 조회 중");
+      text("record-chart-label", "기록 조회 중");
       text("record-coverage", "기록을 불러오는 중입니다.");
 
+      setRecordLoading(true);
       notice("선수 기록을 조회하는 중입니다.");
 
       try {
         const data = await api("/api/player-record", params, controller.signal);
 
-        if (request === controller) {
-          renderDetail(data);
+        if (request !== controller) {
+          return;
         }
+
+        // 요청한 선수·팀·역할·기간과 응답이 모두 일치해야 한다.
+        if (
+          data.player.player_id !== params.player_id ||
+          data.player.team_id !== params.team ||
+          data.player.role !== params.role ||
+          data.scope !== params.scope ||
+          data.year !== (params.year ? Number(params.year) : null) ||
+          data.month !== (params.month ? Number(params.month) : null)
+        ) {
+          throw new Error("선수 기록 응답의 조회 조건이 일치하지 않습니다.");
+        }
+
+        renderDetail(data);
       } catch (error) {
-        if (!controller.signal.aborted) {
+        if (request === controller && !controller.signal.aborted) {
           clearDetail();
           notice(error.message, true);
         }
       } finally {
         if (request === controller) {
           request = null;
+          setRecordLoading(false);
         }
       }
     }
@@ -755,6 +886,7 @@
       button.type = "button";
       button.dataset.team = String(id);
       button.setAttribute("aria-pressed", "false");
+
       button.append(mark, element("span", name));
 
       button.addEventListener("click", () => chooseTeam(id));
@@ -763,17 +895,18 @@
 
     role.addEventListener("change", loadRoster);
     search.addEventListener("input", filterRoster);
+
     select.addEventListener("change", () => loadRecord(true));
 
     period.addEventListener("change", () => {
-      if (detail) {
+      if (detail && !loadingRecord) {
         updatePeriods(detail);
         loadRecord();
       }
     });
 
     year.addEventListener("change", () => {
-      if (detail) {
+      if (detail && !loadingRecord) {
         updatePeriods(detail);
         loadRecord();
       }
@@ -782,15 +915,34 @@
     month.addEventListener("change", () => loadRecord());
 
     scope.addEventListener("change", () => {
+      // 소속팀 범위가 바뀌면 유효 연도·월도 달라질 수 있으므로
+      // 전체 기간부터 새로 조회한다.
       period.value = "career";
       loadRecord();
     });
 
     metric.addEventListener("change", renderChart);
 
-    window.addEventListener("pagehide", cancel);
+    window.addEventListener("pagehide", () => {
+      resumeRequest = request !== null;
+      cancel();
+    });
 
-    // 리플레이 선수 링크의 명시적 선택은 선호 팀보다 우선한다.
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted || !resumeRequest) {
+        return;
+      }
+
+      resumeRequest = false;
+
+      if (select.value) {
+        loadRecord();
+      } else if (teamId && role.value) {
+        loadRoster();
+      }
+    });
+
+    // 리플레이에서 명시적으로 선택한 선수는 선호 팀보다 우선한다.
     const link = new URLSearchParams(location.hash.slice(1));
     const linkedTeam = Number(link.get("team"));
 
@@ -802,6 +954,7 @@
       chooseTeam(linkedTeam);
       role.value = link.get("role");
       desiredPlayer = link.get("player");
+
       loadRoster();
     } else {
       const favorite = Number(window.KboPreferences.get().favoriteTeam);
@@ -819,12 +972,42 @@
   let renderedGame = null;
   let latestReplay = null;
   let jumpTo = null;
+  let savedReplay = null;
 
-  const selectedGamePlayer = { away: null, home: null };
-  const gameRole = { away: "hitter", home: "hitter" };
+  const selectedGamePlayer = {
+    away: null,
+    home: null,
+  };
+
+  const gameRole = {
+    away: "hitter",
+    home: "hitter",
+  };
+
+  function clearGameTables() {
+    for (const side of ["away", "home"]) {
+      $(`${side}-order`)?.replaceChildren();
+      $(`${side}-record-head`)?.replaceChildren();
+      $(`${side}-pa-history`)?.replaceChildren();
+
+      text(`${side}-count`, "—");
+    }
+  }
+
+  function updateRoleTabs(side) {
+    for (const button of document.querySelectorAll(
+      `[data-record-side="${side}"]`,
+    )) {
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.recordRole === gameRole[side]),
+      );
+    }
+  }
 
   function resetGameRecords() {
     gameRequest?.abort();
+
     gameRequest = null;
     gameKey = null;
     renderedGame = null;
@@ -832,26 +1015,20 @@
 
     for (const side of ["away", "home"]) {
       selectedGamePlayer[side] = null;
+      gameRole[side] = "hitter";
 
-      $(`${side}-order`)?.replaceChildren();
-      $(`${side}-pa-history`)?.replaceChildren();
+      updateRoleTabs(side);
     }
 
-    for (const id of [
-      "field-batter",
-      "field-pitcher",
-      "field-runner1",
-      "field-runner2",
-      "field-runner3",
-    ]) {
-      text(id, "—");
-    }
+    clearGameTables();
+    renderField(null);
 
     text("game-records-status", "재생 위치의 기록을 확인합니다.");
   }
 
   function renderField(field) {
     text("field-batter", field ? playerName(field.batter) : "미확인");
+
     text("field-pitcher", field ? playerName(field.pitcher) : "미확인");
 
     for (let index = 0; index < 3; index += 1) {
@@ -867,14 +1044,20 @@
 
     text(
       "field-record-note",
-      field?.outs === 3
-        ? "반이닝 종료 시 기록된 잔루와 직전 타석 참가자입니다."
-        : "직전 타석 참가자와 타석 종료 시점의 주자입니다.",
+      !field
+        ? "확인 가능한 현재 경기장 기록이 없습니다."
+        : field.outs === 3
+          ? "반이닝 종료 시 기록된 잔루와 직전 타석 참가자입니다."
+          : "직전 타석 참가자와 타석 종료 시점의 주자입니다.",
     );
   }
 
   function playerLink(item, role) {
-    const link = element("a", "선수 기록 보기", "player-detail-link");
+    const link = element(
+      "a",
+      "선수 기록 보기 · 전체 수록 자료",
+      "player-detail-link",
+    );
 
     const hash = new URLSearchParams({
       team: item.team_id,
@@ -889,19 +1072,23 @@
 
   function renderHistory(side, item, role) {
     const container = $(`${side}-pa-history`);
+
     container.replaceChildren();
 
     if (!item) {
       container.append(
         element("p", "선수를 선택하면 타석 이력이 표시됩니다.", "muted"),
       );
+
       return;
     }
 
     container.append(
       element(
         "h3",
-        `${playerName(item)} · ${role === "hitter" ? "타석 결과" : "상대 타석 결과"}`,
+        `${playerName(item)} · ${
+          role === "hitter" ? "타석 결과" : "상대 타석 결과"
+        }`,
       ),
     );
 
@@ -925,7 +1112,11 @@
         button.append(element("small", "기록 귀속 미확인", "muted"));
       }
 
-      button.addEventListener("click", () => jumpTo(appearance.boundary));
+      button.addEventListener("click", () => {
+        if (jumpTo) {
+          jumpTo(appearance.boundary);
+        }
+      });
 
       links.append(button);
     }
@@ -938,6 +1129,8 @@
   }
 
   function renderTeam(side) {
+    updateRoleTabs(side);
+
     if (!renderedGame || !latestReplay) {
       return;
     }
@@ -950,7 +1143,14 @@
     head.replaceChildren();
 
     const players = renderedGame[side][role];
+
     const byId = new Map(players.map((item) => [item.player_id, item]));
+
+    if (!byId.has(selectedGamePlayer[side])) {
+      selectedGamePlayer[side] = players[0]?.player_id ?? null;
+    }
+
+    const selected = byId.get(selectedGamePlayer[side]);
 
     const columns = metricList(
       role,
@@ -958,6 +1158,7 @@
     );
 
     const header = element("tr");
+
     header.append(
       element("th", role === "hitter" ? "타순" : "구분"),
       element("th", "선수"),
@@ -966,6 +1167,7 @@
     for (const [, label, short] of columns) {
       const th = element("th", short);
       th.title = label;
+
       header.append(th);
     }
 
@@ -973,7 +1175,6 @@
 
     const starter = latestReplay.starters[side]?.player_id;
     const used = new Set();
-    let selected = null;
 
     function addRow(order, player, current = false) {
       const row = element("tr");
@@ -993,12 +1194,13 @@
           playerName(item),
           "player-name-button",
         );
+
         button.type = "button";
 
-        if (selectedGamePlayer[side] === item.player_id) {
-          button.setAttribute("aria-pressed", "true");
-          selected = item;
-        }
+        button.setAttribute(
+          "aria-pressed",
+          String(selectedGamePlayer[side] === item.player_id),
+        );
 
         button.addEventListener("click", () => {
           selectedGamePlayer[side] = item.player_id;
@@ -1007,11 +1209,25 @@
 
         nameCell.append(button);
 
-        if (item.uncredited) {
+        if (item.partial) {
+          const warnings = [];
+
+          if (item.uncredited) {
+            warnings.push(`귀속 미확인 ${item.uncredited}`);
+          }
+
+          if (item.unknown_outs) {
+            warnings.push("아웃 귀속 미확인");
+          }
+
+          if (item.unknown_pitches) {
+            warnings.push("투구 수 미확인");
+          }
+
           nameCell.append(
             element(
               "small",
-              `귀속 미확인 ${item.uncredited}`,
+              warnings.join(" · ") || "부분 관측 기록",
               "muted record-warning",
             ),
           );
@@ -1033,6 +1249,7 @@
 
     if (role === "hitter") {
       const order = latestReplay.batting_order?.[side];
+
       const slots =
         order?.slots ??
         Array.from({ length: 9 }, (_, index) => ({
@@ -1040,13 +1257,21 @@
           players: [],
         }));
 
+      const current = latestReplay.current;
+
+      const attackingSide = current?.eligible
+        ? current.half === "bot"
+          ? "home"
+          : "away"
+        : null;
+
       for (const slot of slots) {
         const observed = [...slot.players].reverse();
 
         addRow(
           String(slot.order),
           observed[0] ?? null,
-          order?.current_slot === slot.order,
+          attackingSide === side && order?.current_slot === slot.order,
         );
 
         for (const previous of observed.slice(1)) {
@@ -1054,8 +1279,7 @@
         }
       }
 
-      // 기존 전체 관측 타자 영역을 중복 생성하지 않는다.
-      // 복원 타순에 포함되지 않은 선수만 추가한다.
+      // 복원된 타순표에 포함되지 않은 관측 선수만 추가한다.
       for (const player of players) {
         if (!used.has(player.player_id)) {
           addRow("미확인", player);
@@ -1063,25 +1287,21 @@
       }
     } else {
       for (const player of players) {
-        addRow(player.player_id === starter ? "선발" : "등판", player);
+        addRow(player.player_id === starter ? "관측 선발" : "등판", player);
+      }
+
+      if (!players.length) {
+        const row = element("tr");
+        const cell = element("td", "확인된 투수 기록이 없습니다.");
+
+        cell.colSpan = columns.length + 2;
+
+        row.append(cell);
+        body.append(row);
       }
     }
 
-    if (!selected && players.length) {
-      selected = players[0];
-      selectedGamePlayer[side] = selected.player_id;
-    }
-
     renderHistory(side, selected, role);
-
-    for (const button of document.querySelectorAll(
-      `[data-record-side="${side}"]`,
-    )) {
-      button.setAttribute(
-        "aria-pressed",
-        String(button.dataset.recordRole === role),
-      );
-    }
 
     text(`${side}-count`, `${players.length}명`);
   }
@@ -1107,6 +1327,7 @@
     if (latestReplay?.game.game_id !== data.game.game_id) {
       selectedGamePlayer.away = null;
       selectedGamePlayer.home = null;
+
       gameRole.away = "hitter";
       gameRole.home = "hitter";
     }
@@ -1117,15 +1338,13 @@
     gameKey = nextKey;
     renderedGame = null;
 
-    // 이전 타석의 통계가 새 경기 상태에 남지 않도록 제거한다.
+    clearGameTables();
+    renderField(null);
+
     for (const side of ["away", "home"]) {
-      $(`${side}-order`).replaceChildren();
-      $(`${side}-pa-history`).replaceChildren();
-      $(`${side}-record-head`).replaceChildren();
-      text(`${side}-count`, "—");
+      updateRoleTabs(side);
     }
 
-    renderField(null);
     text("game-records-status", "현재 타석까지의 기록 조회 중");
 
     const controller = new AbortController();
@@ -1141,12 +1360,16 @@
         controller.signal,
       );
 
-      if (
-        gameRequest !== controller ||
-        result.game_id !== data.game.game_id ||
-        result.boundary !== nextKey
-      ) {
+      if (gameRequest !== controller) {
         return;
+      }
+
+      if (
+        result.game_id !== data.game.game_id ||
+        result.boundary !== nextKey ||
+        result.pa_number !== data.pa_number
+      ) {
+        throw new Error("선수 기록과 현재 재생 경계가 일치하지 않습니다.");
       }
 
       renderedGame = result;
@@ -1162,12 +1385,18 @@
       text(
         "game-records-status",
         `타석 ${result.pa_number}까지의 관측 기록 · ` +
+          `누락 타석 ${coverage.missing_pa}개 · ` +
           `미지원 상태 ${coverage.excluded_states}개 · ` +
           `미확인 결과 ${coverage.unverified_results}개`,
       );
     } catch (error) {
-      if (!controller.signal.aborted) {
+      if (gameRequest === controller && !controller.signal.aborted) {
         gameKey = null;
+        renderedGame = null;
+
+        clearGameTables();
+        renderField(null);
+
         text("game-records-status", error.message);
       }
     } finally {
@@ -1181,8 +1410,15 @@
     for (const button of document.querySelectorAll("[data-record-side]")) {
       button.addEventListener("click", () => {
         const side = button.dataset.recordSide;
-        gameRole[side] = button.dataset.recordRole;
+        const role = button.dataset.recordRole;
+
+        if (gameRole[side] === role) {
+          return;
+        }
+
+        gameRole[side] = role;
         selectedGamePlayer[side] = null;
+
         renderTeam(side);
       });
     }
@@ -1196,7 +1432,27 @@
   initializePlayers();
   initializeGameRecords();
 
-  window.addEventListener("pagehide", () => {
+  window.addEventListener("pagehide", (event) => {
+    // app.js가 재생 요청을 정리하기 전에 복원용 경계를 보관한다.
+    savedReplay =
+      event.persisted && latestReplay
+        ? { data: latestReplay, jump: jumpTo }
+        : null;
+
     gameRequest?.abort();
+    gameRequest = null;
+  });
+
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted || !savedReplay) {
+      return;
+    }
+
+    const snapshot = savedReplay;
+    savedReplay = null;
+
+    gameKey = null;
+
+    renderReplay(snapshot.data, snapshot.jump);
   });
 })();
