@@ -614,10 +614,19 @@ class PlayerRecordsTest(RecordsFixture):
         grouped = empty_counts("hitter")
         repeated = empty_counts("hitter")
 
-        apply_result(grouped, "double", 3)
+        apply_result(
+            grouped,
+            role="hitter",
+            event="double",
+            amount=3,
+        )
 
         for _ in range(3):
-            apply_result(repeated, "double")
+            apply_result(
+                repeated,
+                role="hitter",
+                event="double",
+            )
 
         self.assertEqual(grouped, repeated)
         self.assertEqual(grouped["total_bases"], 6)

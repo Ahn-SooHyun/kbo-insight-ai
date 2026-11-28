@@ -4,6 +4,8 @@
   --preference-surface: #f5f7fa;
   --preference-selected: #edf3fc;
   --preference-border: #dce3ec;
+  --card-shadow: 0 3px 14px #142b4b08;
+  --logo-surface: #ffffff;
 }
 
 :root[data-theme="dark"] {
@@ -21,6 +23,8 @@
   --preference-surface: #222e3e;
   --preference-selected: #293e59;
   --preference-border: #43546b;
+  --card-shadow: 0 3px 14px #00000018;
+  --logo-surface: #f5f7fa;
 }
 
 /* 어두운 테마의 공통 컴포넌트 */
@@ -436,7 +440,750 @@
   color: var(--negative);
 }
 
-/* 모바일 화면 */
+/* 공통 서비스 디자인 */
+
+body {
+  font-family:
+    "Pretendard", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo",
+    system-ui, sans-serif;
+  letter-spacing: -0.015em;
+}
+
+.shell {
+  width: min(1320px, calc(100% - 48px));
+}
+
+.settings-page.shell {
+  width: min(1000px, calc(100% - 48px));
+}
+
+.site-header.portal-header {
+  background: #101d30;
+  padding: 15px 0;
+  box-shadow: 0 3px 15px #00000012;
+}
+
+.site-header .brand-symbol,
+.site-footer .brand-symbol {
+  border-radius: 10px;
+  font-style: italic;
+  font-weight: 900;
+  background: #e9f1ff;
+  color: #173a64;
+}
+
+.site-nav {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.site-nav a {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  font-size: 13px;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.site-nav a[aria-current="page"] {
+  background: #294a73;
+  box-shadow: inset 0 -2px 0 #a4c5ff;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+main.shell {
+  padding-top: 30px;
+  padding-bottom: 42px;
+}
+
+.panel {
+  min-width: 0;
+  border-radius: 14px;
+  box-shadow: var(--card-shadow);
+}
+
+.page-heading {
+  margin-bottom: 24px;
+}
+
+.page-heading h1 {
+  font-size: clamp(28px, 3.2vw, 38px);
+  line-height: 1.35;
+  font-weight: 850;
+}
+
+.section-heading h2,
+.preference-heading h2 {
+  font-weight: 800;
+  letter-spacing: -0.7px;
+}
+
+.section-heading .eyebrow {
+  margin-bottom: 4px;
+}
+
+button,
+select,
+input {
+  border-radius: 8px;
+}
+
+.table-scroll {
+  border-radius: 9px;
+  scrollbar-color: var(--preference-border) transparent;
+  scrollbar-width: thin;
+}
+
+/* 메인 화면 */
+
+:root[data-theme] .hero {
+  position: relative;
+  min-height: 350px;
+  padding: 52px 44px;
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 88% 24%, #487c8c55 0%, transparent 50%),
+    linear-gradient(125deg, #102039 0%, #173650 62%, #235566 100%);
+}
+
+.hero h1 {
+  font-size: clamp(30px, 4vw, 48px);
+  line-height: 1.36;
+  font-weight: 850;
+  letter-spacing: -1.9px;
+}
+
+.hero-description {
+  line-height: 1.85;
+}
+
+.hero-field {
+  max-width: 360px;
+  filter: drop-shadow(0 18px 24px #00000035);
+}
+
+.hero .action-link {
+  min-height: 48px;
+  padding: 12px 20px;
+}
+
+.overview-grid {
+  gap: 14px;
+}
+
+.overview-card {
+  border-top: 3px solid var(--accent);
+}
+
+#about .feature-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+#about .feature-card {
+  display: flex;
+  flex-direction: column;
+  padding: 22px;
+}
+
+#about .feature-card a {
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+#about .feature-number {
+  color: var(--accent);
+  font-weight: 850;
+}
+
+.home-metric {
+  padding: 22px;
+}
+
+.model-comparison-bars {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 14px;
+}
+
+.model-comparison-row {
+  display: grid;
+  grid-template-columns: 68px minmax(32px, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.home-metric .model-comparison-row strong {
+  font-size: 11px;
+  color: var(--text);
+  font-weight: 650;
+}
+
+.model-comparison-row meter {
+  width: 100%;
+  height: 12px;
+}
+
+.model-comparison-row meter::-webkit-meter-bar {
+  background: var(--preference-surface);
+  border: 0;
+  border-radius: 4px;
+}
+
+.baseline-meter::-webkit-meter-optimum-value {
+  background: #8b9bb0;
+  border-radius: 4px;
+}
+
+.operating-meter::-webkit-meter-optimum-value {
+  background: var(--accent);
+  border-radius: 4px;
+}
+
+.baseline-meter::-moz-meter-bar {
+  background: #8b9bb0;
+}
+
+.operating-meter::-moz-meter-bar {
+  background: var(--accent);
+}
+
+/* 구단 선택 및 공식 이미지 */
+
+.team-grid,
+.favorite-team-grid {
+  gap: 12px;
+}
+
+.team-grid .team-button {
+  min-height: 134px;
+  padding: 14px 8px;
+  gap: 10px;
+  border-width: 1px;
+  border-radius: 13px;
+  background: var(--panel);
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.team-grid .team-button:hover:not(:disabled) {
+  background: var(--preference-surface);
+}
+
+.team-grid .team-button[aria-pressed="true"],
+:root[data-theme="dark"] .team-grid .team-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--preference-selected);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    inset 0 -4px 0 var(--team-color, var(--accent));
+}
+
+.team-grid .team-mark,
+.favorite-team-grid .favorite-mark {
+  width: 76px;
+  height: 60px;
+  border-radius: 10px;
+  font-size: 17px;
+  font-weight: 850;
+}
+
+.team-logo-image {
+  display: block;
+  flex-shrink: 0;
+  object-fit: contain;
+  object-position: center;
+  background: var(--logo-surface);
+  border-radius: 10px;
+  padding: 6px;
+}
+
+.team-logo-small {
+  width: 76px;
+  height: 60px;
+}
+
+.team-logo-large {
+  width: 84px;
+  height: 72px;
+  padding: 8px;
+}
+
+.favorite-team-grid .favorite-option {
+  min-height: 145px;
+  border-radius: 12px;
+}
+
+.favorite-team-grid .favorite-option:has(input:checked) {
+  box-shadow:
+    0 0 0 1px var(--accent),
+    inset 0 -4px 0 var(--club-color, var(--accent));
+}
+
+/* 경기 리플레이 및 분석 */
+
+:root[data-theme] .broadcast-scoreboard {
+  padding: 26px 30px 30px;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 50% 0%, #31547b66, transparent 66%),
+    linear-gradient(120deg, #14243b, #101b2c);
+}
+
+.broadcast-scoreboard .broadcast-numbers strong {
+  font-size: clamp(40px, 5vw, 66px);
+  letter-spacing: -2px;
+  line-height: 1.1;
+}
+
+.broadcast-scoreboard .broadcast-label {
+  font-size: 11px;
+  color: #becde0;
+}
+
+.broadcast-scoreboard .broadcast-team h2 {
+  font-weight: 850;
+}
+
+.broadcast-tabs {
+  gap: 7px;
+}
+
+.broadcast-tabs .tab.active {
+  font-weight: 800;
+}
+
+.field-panel .broadcast-field {
+  width: min(100%, 440px);
+  max-width: 440px;
+}
+
+.field-panel .outfield,
+.field-panel .grass {
+  stroke: #4c936a;
+  stroke-width: 1;
+}
+
+.field-panel .outfield {
+  fill: #267b50;
+}
+
+.field-panel .grass {
+  fill: #1e6944;
+}
+
+.field-panel .infield,
+.field-panel .mound {
+  fill: #bb976c;
+}
+
+.field-panel .base.occupied {
+  fill: #ffd65c;
+  stroke-width: 1.7;
+}
+
+.matchup-panel .matchup-players > div {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 12px;
+}
+
+.matchup-panel .prediction-section {
+  margin-top: 22px;
+}
+
+.matchup-panel .probability-grid > div {
+  border: 1px solid var(--line);
+}
+
+.matchup-panel .probability-grid strong {
+  font-size: clamp(23px, 3.1vw, 31px);
+}
+
+.broadcast-controls .transport {
+  gap: 9px;
+}
+
+.broadcast-controls .transport button {
+  min-height: 44px;
+}
+
+.broadcast-controls .seek-grid {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+
+.timeline.inning-timeline {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--preference-surface);
+}
+
+.timeline .timeline-group-label {
+  font-weight: 800;
+}
+
+.timeline .timeline-plays button {
+  border-radius: 8px;
+  min-height: 35px;
+}
+
+#wp-chart,
+#record-chart {
+  padding: 12px 4px 4px;
+  background: var(--preference-surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.chart-grid {
+  stroke: var(--line);
+  stroke-dasharray: 3 5;
+}
+
+.chart-line {
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+
+.chart-point {
+  stroke: var(--panel);
+}
+
+#analysis-panel .comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  background: var(--preference-surface);
+}
+
+#analysis-panel .comparison h3,
+#analysis-panel .comparison strong {
+  grid-column: 1 / -1;
+}
+
+#analysis-panel .comparison p {
+  margin: 0;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+#major-rows tr:hover td,
+#inning-rows tr:hover td {
+  background: var(--preference-surface);
+}
+
+/* 선수 프로필 및 성적 */
+
+.player-profile#player-profile {
+  align-items: center;
+  gap: 22px;
+  padding: 26px;
+  background:
+    radial-gradient(ellipse at 90% 15%, #39597c55, transparent 60%),
+    linear-gradient(130deg, #172c45, #101e32);
+}
+
+.player-profile > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.player-profile > .club-mark,
+.player-profile > .team-logo-image {
+  order: 3;
+}
+
+.player-profile .team-logo-large {
+  width: 80px;
+  height: 72px;
+}
+
+.player-portrait {
+  flex-shrink: 0;
+  width: 150px;
+  margin: 0;
+  order: 0;
+}
+
+.player-portrait-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border: 1px solid #adc5de44;
+  border-radius: 12px;
+  background: #dfe7f1;
+  overflow: hidden;
+}
+
+.player-photo-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  object-position: center;
+}
+
+.player-portrait-fallback {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(145deg, #dce6f2, #b4c5d9);
+  overflow: hidden;
+}
+
+.player-portrait-fallback::before {
+  content: "";
+  position: absolute;
+  width: 39%;
+  aspect-ratio: 1;
+  top: 19%;
+  left: 30.5%;
+  border-radius: 50%;
+  background: #7188a2;
+}
+
+.player-portrait-fallback::after {
+  content: "";
+  position: absolute;
+  width: 84%;
+  height: 58%;
+  left: 8%;
+  bottom: -9%;
+  border-radius: 55% 55% 12% 12%;
+  background: #7188a2;
+}
+
+.player-portrait figcaption {
+  font-size: 10px;
+  line-height: 1.5;
+  color: #c4d0e1;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.player-portrait figcaption a,
+.player-portrait figcaption span {
+  display: block;
+}
+
+.player-portrait figcaption a {
+  color: #c4ddff;
+}
+
+.player-portrait figcaption .media-rights {
+  margin-top: 3px;
+  font-size: 9px;
+}
+
+#record-metrics .record-group-heading {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  margin: 10px 0 0;
+  padding-top: 4px;
+  color: var(--text);
+}
+
+#record-metrics .record-key-metric {
+  border-top: 3px solid var(--accent);
+  background: var(--preference-selected);
+  padding: 18px 14px;
+}
+
+#record-metrics .record-key-metric strong {
+  color: var(--accent);
+  font-size: clamp(23px, 3vw, 30px);
+}
+
+#record-table tbody tr:hover td,
+.game-record-table tbody tr:hover td {
+  background: var(--preference-surface);
+}
+
+#record-table td:first-child,
+#record-table th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+  z-index: 1;
+  border-right: 1px solid var(--line);
+}
+
+/* 설정 상세 디자인 */
+
+.preference-section .preference-heading .eyebrow {
+  margin-bottom: 5px;
+}
+
+.theme-grid .theme-option {
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.theme-grid .theme-preview {
+  height: 125px;
+}
+
+.commentary-options .commentary-option {
+  min-height: 68px;
+}
+
+.preferences-actions button {
+  border-radius: 9px;
+}
+
+/* 푸터와 이미지 출처 */
+
+.site-footer {
+  margin-top: 12px;
+  padding-top: 38px;
+  background: #101d30;
+}
+
+.site-footer .footer-grid {
+  gap: 28px;
+}
+
+.site-footer .footer-links h3 {
+  letter-spacing: -0.3px;
+  font-weight: 800;
+}
+
+.site-footer .media-credits {
+  margin: 22px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid #a9bbd02d;
+  color: #b7c7da;
+  font-size: 12px;
+}
+
+.media-credits summary {
+  color: #d8e5f4;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.media-credit-content {
+  margin-top: 12px;
+}
+
+.media-credit-content a {
+  color: #c5dfff;
+}
+
+.official-reference-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.logo-source-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  padding-left: 18px;
+}
+
+.logo-source-list .media-rights {
+  display: block;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.site-footer .footer-bottom {
+  gap: 14px;
+}
+
+/* 반응형 화면 */
+
+@media (max-width: 1000px) {
+  #about .feature-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hero h1 {
+    font-size: clamp(29px, 4vw, 42px);
+  }
+}
+
+@media (max-width: 780px) {
+  .shell,
+  .settings-page.shell {
+    width: calc(100% - 28px);
+  }
+
+  main.shell {
+    padding-top: 22px;
+  }
+
+  :root[data-theme] .hero {
+    min-height: 0;
+    padding: 30px 25px;
+    gap: 20px;
+  }
+
+  .hero-field {
+    max-width: 250px;
+  }
+
+  .team-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .team-grid .team-button {
+    min-height: 122px;
+  }
+
+  .team-logo-large {
+    width: 62px;
+    height: 58px;
+  }
+
+  .broadcast-scoreboard .broadcast-match {
+    gap: 12px;
+  }
+
+  :root[data-theme] .broadcast-scoreboard {
+    padding: 20px 14px;
+  }
+
+  .player-portrait {
+    width: 116px;
+  }
+
+  .player-profile#player-profile {
+    gap: 15px;
+    padding: 18px;
+  }
+
+  #record-metrics .record-key-metric {
+    padding: 14px;
+  }
+}
 
 @media (max-width: 720px) {
   .favorite-team-grid {
@@ -451,8 +1198,21 @@
     padding: 10px;
   }
 
-  .theme-preview {
-    height: 80px;
+  .theme-grid .theme-preview {
+    height: 90px;
+  }
+
+  .site-header .header-content {
+    flex-wrap: wrap;
+  }
+
+  .site-header .site-nav {
+    width: 100%;
+  }
+
+  .site-header .site-nav a {
+    flex: 1;
+    padding: 8px 5px;
   }
 }
 
@@ -461,11 +1221,12 @@
     grid-template-columns: 1fr;
   }
 
-  .theme-preview {
-    height: 100px;
+  .theme-grid .theme-preview {
+    height: 105px;
   }
 
-  .favorite-team-grid {
+  .favorite-team-grid,
+  .team-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -483,6 +1244,52 @@
 
   .site-nav a {
     padding: 9px 7px;
-    font-size: 13px;
+    font-size: 12px;
+  }
+
+  #about .feature-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hero h1 {
+    font-size: 30px;
+    letter-spacing: -1px;
+  }
+
+  .player-portrait {
+    width: 90px;
+  }
+
+  .player-profile#player-profile {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .player-profile > div {
+    flex-basis: 140px;
+  }
+
+  .player-profile .team-logo-large {
+    width: 56px;
+    height: 48px;
+  }
+
+  #analysis-panel .comparison {
+    grid-template-columns: 1fr;
+  }
+
+  .logo-source-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-nav a,
+  .team-grid .team-button {
+    transition: none;
+  }
+
+  .base.occupied {
+    animation: none;
   }
 }

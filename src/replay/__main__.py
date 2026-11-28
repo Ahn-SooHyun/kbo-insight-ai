@@ -10,6 +10,12 @@ import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 from .data import ReplayError, ReplayService
+from .media import (
+    ASSET_ID_PATTERN,
+    MediaAsset,
+    load_media_catalog,
+    read_asset,
+)
 from .presentation import add_presentation, half_boundary
 from .records import game_records, list_players, player_record
 from ..settings import SettingsError, load_settings
@@ -21,6 +27,7 @@ HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 MAX_QUERY_FIELDS = 8
 WEB_ROOT = Path(__file__).resolve().parent / "web"
+MEDIA_DIRECTORY = Path("data") / "replay_media"
 
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -78,7 +85,7 @@ def allow_query(
 
 
 class ReplayHTTPServer(ThreadingHTTPServer):
-    """읽기 전용 경기 서비스 인스턴스를 보관하는 HTTP 서버."""
+    """읽기 전용 경기 서비스와 검증된 이미지 목록을 보관한다."""
 
     daemon_threads = True
 
@@ -86,8 +93,11 @@ class ReplayHTTPServer(ThreadingHTTPServer):
         self,
         address: tuple[str, int],
         service: ReplayService,
+        media: dict[str, MediaAsset] | None = None,
     ) -> None:
         self.service = service
+        self.media = dict(media or {})
+
         super().__init__(address, ReplayHandler)
 
 
@@ -122,6 +132,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
                 "base-uri 'none'; "
                 "frame-ancestors 'none'",
             )
+
             self.end_headers()
             self.wfile.write(content)
 
@@ -140,6 +151,42 @@ class ReplayHandler(BaseHTTPRequestHandler):
         self.send_content(
             status,
             "application/json; charset=utf-8",
+            content,
+        )
+
+    def send_media(self, path: str, query: str) -> None:
+        """검증 목록에 등록된 이미지 파일만 제공한다."""
+        if query:
+            raise ReplayError("이미지 요청 인자 오류")
+
+        asset_id = path.removeprefix("/media/")
+
+        if ASSET_ID_PATTERN.fullmatch(asset_id) is None:
+            raise ReplayError("등록되지 않은 이미지입니다.", 404)
+
+        asset = self.server.media.get(asset_id)
+
+        if asset is None:
+            raise ReplayError("등록되지 않은 이미지입니다.", 404)
+
+        try:
+            content = read_asset(asset)
+
+        except (OSError, ValueError):
+            LOGGER.warning(
+                "이미지 제공 실패: %s",
+                asset_id,
+                exc_info=True,
+            )
+
+            raise ReplayError(
+                "현재 제공할 수 있는 이미지가 없습니다.",
+                404,
+            ) from None
+
+        self.send_content(
+            200,
+            asset.content_type,
             content,
         )
 
@@ -260,6 +307,17 @@ class ReplayHandler(BaseHTTPRequestHandler):
                 ),
             }
 
+        if path == "/api/media":
+            allow_query(params, set())
+
+            return {
+                "version": 1,
+                "assets": [
+                    asset.public()
+                    for asset in self.server.media.values()
+                ],
+            }
+
         if path == "/api/replay":
             return self.dispatch_replay(params)
 
@@ -285,6 +343,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
             try:
                 request = urlsplit(self.path)
+
             except ValueError as exc:
                 raise ReplayError("요청 URL 형식 오류") from exc
 
@@ -304,6 +363,10 @@ class ReplayHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            if request.path.startswith("/media/"):
+                self.send_media(request.path, request.query)
+                return
+
             try:
                 params = parse_qs(
                     request.query,
@@ -313,6 +376,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
                     errors="strict",
                     max_num_fields=MAX_QUERY_FIELDS,
                 )
+
             except ValueError as exc:
                 raise ReplayError(
                     "요청 인자 형식 또는 개수 오류"
@@ -372,14 +436,28 @@ def main(argv: Sequence[str] | None = None) -> int:
             if not (WEB_ROOT / filename).is_file():
                 raise OSError(f"웹 파일 누락: {filename}")
 
-        with ReplayHTTPServer((HOST, args.port), service) as server:
+        media = load_media_catalog(
+            settings.project_root / MEDIA_DIRECTORY,
+            service.standard_path,
+        )
+
+        with ReplayHTTPServer(
+            (HOST, args.port),
+            service,
+            media,
+        ) as server:
             LOGGER.info(
                 "승인된 M4 로딩 완료: %s",
                 service.health(),
             )
 
             for page in ("", "replay", "players", "settings"):
-                LOGGER.info("웹 페이지: http://%s:%d/%s", HOST, args.port, page)
+                LOGGER.info(
+                    "웹 페이지: http://%s:%d/%s",
+                    HOST,
+                    args.port,
+                    page,
+                )
 
             try:
                 server.serve_forever()
