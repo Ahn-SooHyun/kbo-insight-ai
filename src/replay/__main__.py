@@ -1,4 +1,4 @@
-"""정적 웹과 경기 분석 API를 같은 로컬 서버에서 제공한다."""
+"""정적 웹 페이지와 경기 분석 API를 같은 로컬 서버에서 제공한다."""
 
 import argparse
 from collections.abc import Sequence
@@ -17,11 +17,15 @@ LOGGER = logging.getLogger(__name__)
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
+MAX_QUERY_FIELDS = 8
 WEB_ROOT = Path(__file__).resolve().parent / "web"
 
+# 명시적으로 등록된 HTML 및 정적 자원만 제공한다.
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/replay": ("replay.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/site.css": ("site.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
 }
 
@@ -37,6 +41,7 @@ def query_value(
     if values is None:
         if default is not None:
             return default
+
         raise ReplayError(f"필수 요청 인자 누락: {name}")
 
     if len(values) != 1 or not values[0]:
@@ -86,7 +91,7 @@ class ReplayHTTPServer(ThreadingHTTPServer):
 
 
 class ReplayHandler(BaseHTTPRequestHandler):
-    """고정 정적 파일과 제한된 GET API를 제공한다."""
+    """등록된 정적 페이지와 제한된 GET API를 제공한다."""
 
     server: ReplayHTTPServer
 
@@ -97,26 +102,32 @@ class ReplayHandler(BaseHTTPRequestHandler):
         content: bytes,
     ) -> None:
         """공통 보안 및 캐시 정책을 적용해 응답한다."""
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(content)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header(
-            "Content-Security-Policy",
-            "default-src 'self'; "
-            "script-src 'self'; "
-            "style-src 'self'; "
-            "img-src 'self'; "
-            "connect-src 'self'; "
-            "object-src 'none'; "
-            "base-uri 'none'; "
-            "frame-ancestors 'none'",
-        )
-        self.end_headers()
-        self.wfile.write(content)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; "
+                "script-src 'self'; "
+                "style-src 'self'; "
+                "img-src 'self'; "
+                "connect-src 'self'; "
+                "object-src 'none'; "
+                "base-uri 'none'; "
+                "frame-ancestors 'none'",
+            )
+
+            self.end_headers()
+            self.wfile.write(content)
+
+        except (BrokenPipeError, ConnectionResetError):
+            # 페이지 이동이나 재생 취소로 연결이 종료될 수 있다.
+            LOGGER.info("브라우저가 응답 연결을 종료했습니다.")
 
     def send_json(
         self,
@@ -151,14 +162,18 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
         if path == "/api/seasons":
             allow_query(params, set())
-            return {"seasons": service.seasons()}
+
+            return {
+                "seasons": service.seasons(),
+            }
 
         if path == "/api/games":
             allow_query(params, {"season"})
+
             return {
                 "games": service.games(
                     query_integer(params, "season")
-                )
+                ),
             }
 
         if path == "/api/replay":
@@ -178,7 +193,10 @@ class ReplayHandler(BaseHTTPRequestHandler):
                 inning = query_integer(params, "inning")
             else:
                 if "inning" in params:
-                    raise ReplayError("이닝 이동에만 이닝 인자를 사용합니다.")
+                    raise ReplayError(
+                        "이닝 이동에만 이닝 인자를 사용합니다."
+                    )
+
                 inning = None
 
             return service.replay(
@@ -191,7 +209,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
         raise ReplayError("등록되지 않은 API입니다.", 404)
 
     def do_GET(self) -> None:
-        """같은 출처의 정적 파일과 조회 API를 처리한다."""
+        """같은 출처의 정적 페이지와 조회 API를 처리한다."""
         try:
             port = self.server.server_port
 
@@ -199,16 +217,28 @@ class ReplayHandler(BaseHTTPRequestHandler):
                 f"127.0.0.1:{port}",
                 f"localhost:{port}",
             ):
-                raise ReplayError("허용되지 않은 로컬 호스트", 403)
+                raise ReplayError(
+                    "허용되지 않은 로컬 호스트",
+                    403,
+                )
 
-            request = urlsplit(self.path)
+            try:
+                request = urlsplit(self.path)
+            except ValueError as exc:
+                raise ReplayError(
+                    "요청 URL 형식 오류"
+                ) from exc
 
             if request.scheme or request.netloc:
-                raise ReplayError("지원하지 않는 요청 형식입니다.")
+                raise ReplayError(
+                    "지원하지 않는 요청 형식입니다."
+                )
 
             if request.path in STATIC_FILES:
                 if request.query:
-                    raise ReplayError("정적 파일 요청 인자 오류")
+                    raise ReplayError(
+                        "정적 파일 요청 인자 오류"
+                    )
 
                 filename, content_type = STATIC_FILES[request.path]
 
@@ -217,15 +247,27 @@ class ReplayHandler(BaseHTTPRequestHandler):
                     content_type,
                     (WEB_ROOT / filename).read_bytes(),
                 )
+
                 return
 
-            params = parse_qs(
-                request.query,
-                keep_blank_values=True,
-                max_num_fields=8,
-            )
+            try:
+                params = parse_qs(
+                    request.query,
+                    keep_blank_values=True,
+                    strict_parsing=True,
+                    encoding="utf-8",
+                    errors="strict",
+                    max_num_fields=MAX_QUERY_FIELDS,
+                )
+            except ValueError as exc:
+                raise ReplayError(
+                    "요청 인자 형식 또는 개수 오류"
+                ) from exc
 
-            result = self.dispatch_api(request.path, params)
+            result = self.dispatch_api(
+                request.path,
+                params,
+            )
 
             self.send_json(200, result)
 
@@ -238,7 +280,13 @@ class ReplayHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             LOGGER.info("브라우저가 요청 연결을 종료했습니다.")
 
-        except (sqlite3.Error, OSError, ValueError):
+        except (
+            sqlite3.Error,
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+        ):
             LOGGER.exception("경기 자료 조회 또는 추론 실패")
 
             self.send_json(
@@ -261,15 +309,17 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """검증된 모델을 로드하고 로컬 서버를 실행한다."""
+    """검증된 모델을 로드하고 로컬 웹 서버를 실행한다."""
     parser = argparse.ArgumentParser(
-        description="KBO 경기 리플레이·이닝 분석 웹",
+        description="KBO Insight AI 로컬 웹 서비스",
     )
+
     parser.add_argument(
         "--project-root",
         type=Path,
         default=None,
     )
+
     parser.add_argument(
         "--port",
         type=int,
@@ -301,8 +351,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             (HOST, args.port),
             service,
         ) as server:
-            LOGGER.info("승인된 M4 로딩 완료: %s", service.health())
-            LOGGER.info("서버 실행: http://%s:%d", HOST, args.port)
+            LOGGER.info(
+                "승인된 M4 로딩 완료: %s",
+                service.health(),
+            )
+
+            LOGGER.info(
+                "메인 페이지: http://%s:%d/",
+                HOST,
+                args.port,
+            )
+
+            LOGGER.info(
+                "경기 리플레이: http://%s:%d/replay",
+                HOST,
+                args.port,
+            )
 
             try:
                 server.serve_forever()
@@ -310,7 +374,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 LOGGER.info("사용자 요청으로 서버를 종료합니다.")
 
     except (SettingsError, ValueError, OSError, sqlite3.Error):
-        LOGGER.exception("리플레이 서버 시작 실패")
+        LOGGER.exception("웹 서버 시작 실패")
         return 1
 
     return 0

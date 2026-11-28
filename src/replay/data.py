@@ -10,6 +10,7 @@ import sqlite3
 from . import SCHEMA_VERSION
 from ..models.game_state_value import model as m4
 from ..models.game_state_value import value
+from ..models.game_state_value.data import expected_split
 from ..models.game_state_value.__main__ import load_payload
 from ..settings import Settings
 
@@ -50,6 +51,11 @@ TEAM_NAMES = {
 SEASONS = tuple(sorted(m4.SEASON_INNING_LIMITS))
 PHASES = ("pre", "post")
 MAJOR_PA_LIMIT = 10
+
+HALF_END_EVIDENCE = {
+    "three_outs",
+    "home_leads_partial_bottom_candidate",
+}
 
 Row = dict[str, object]
 
@@ -194,6 +200,7 @@ def resolve_boundary(
             number for number in first_by_inning
             if number > current_inning
         ]
+
         if candidates:
             return first_by_inning[min(candidates)]
 
@@ -202,6 +209,7 @@ def resolve_boundary(
             number for number in first_by_inning
             if number < current_inning
         ]
+
         if candidates:
             return first_by_inning[max(candidates)]
 
@@ -321,11 +329,12 @@ def model_state(
         and sample["pa_number"] == number
         and sample["phase"] == phase
         and sample["sample_date"] == game["date"]
+        and sample["split"] == expected_split(game["date"])
         and sample["source_sha"] == pa["source_sha"]
         and sample["start_source_row"] == pa["start_source_row"]
         and sample["end_source_row"] == pa["end_source_row"]
         and bool(pa["eligible"]),
-        "M4 표본 식별자 또는 출처 불일치",
+        "M4 표본 식별자, 분할 또는 출처 불일치",
     )
 
     state = m4.parse_state({
@@ -410,12 +419,36 @@ def predict_pa(
             "M4 전후 분할 불일치",
         )
 
+        terminal = by_phase["pre"]["terminal_evidence"]
+
+        m4.require(
+            terminal in HALF_END_EVIDENCE
+            and terminal == by_phase["post"]["terminal_evidence"],
+            "M4 전후 반이닝 종료 지원 근거 불일치",
+        )
+
         pre = model_state(game, pa, by_phase["pre"], "pre")
         post = model_state(game, pa, by_phase["post"], "post")
 
         m4.validate_pair(pre, post)
 
         final = m4.parse_final(evidence)
+
+        # 표본의 종료 지원 근거는 같은 반이닝에 반복 저장된다.
+        # 개별 타석을 종료로 처리하려면 실제 post 상태와
+        # 별도로 확인한 공식 종료 근거가 필요하다.
+        if post.outs == 3:
+            m4.require(
+                terminal == "three_outs",
+                "3아웃 상태의 종료 지원 근거 불일치",
+            )
+
+        elif final is not None:
+            m4.require(
+                terminal == "home_leads_partial_bottom_candidate"
+                and final.terminal_state == terminal,
+                "부분 반이닝 종료 지원 근거 불일치",
+            )
 
         # LI는 화면 요구 범위가 아니므로 생략한다.
         # 기존 M4의 WP 및 RE 계산 함수는 그대로 사용한다.
@@ -461,8 +494,18 @@ def predict_pa(
 def summarize_innings(
     events: list[Row],
     ending: Row | None,
+    last_in_half: dict[tuple[int, str], int] | None = None,
 ) -> list[Row]:
-    """경계 내에서 확인된 반이닝 종료 및 점수만 집계한다."""
+    """확인된 반이닝 경계와 누적 점수로 이닝 분석을 구성한다.
+
+    Args:
+        events: 현재 재생 경계까지 공개된 타석.
+        ending: 현재 경계에서 확인한 실제 경기 종료 정보.
+        last_in_half: 서버 내부에서 확인한 반이닝별 마지막 기록.
+
+    Returns:
+        이닝별 득점, 상태, 홈팀 WP 및 직전 이닝 대비 변화폭.
+    """
     grouped = defaultdict(list)
 
     for event in events:
@@ -513,16 +556,39 @@ def summarize_innings(
                 previous_totals[half] = None
 
                 if omitted:
-                    summary["home_wp_reason"] = (
-                        "home_half_omitted"
-                    )
+                    summary["home_wp_reason"] = "home_half_omitted"
 
                 continue
 
             first = rows[0]
             last = rows[-1]
-            post = last["post"]
             pre = first["pre"]
+            post = last["post"]
+
+            # 누락된 앞 타석을 건너뛴 상태를
+            # 정상 반이닝의 시작으로 인정하지 않는다.
+            if inning == 1 and half == "top":
+                adjacent = first["pa_number"] == 1
+            else:
+                previous_key = (
+                    (inning, "top")
+                    if half == "bot"
+                    else (inning - 1, "bot")
+                )
+
+                previous_rows = grouped.get(previous_key, [])
+
+                adjacent = bool(
+                    previous_rows
+                    and previous_rows[-1]["pa_number"] + 1
+                    == first["pa_number"]
+                )
+
+                if adjacent:
+                    previous_post = previous_rows[-1]["post"]
+
+                    if previous_post is not None:
+                        adjacent = previous_post["outs"] == 3
 
             consecutive = all(
                 right["pa_number"] == left["pa_number"] + 1
@@ -530,7 +596,8 @@ def summarize_innings(
             )
 
             quality = (
-                consecutive
+                adjacent
+                and consecutive
                 and pre is not None
                 and pre["outs"] == 0
                 and all(
@@ -538,12 +605,24 @@ def summarize_innings(
                     and item["post"] is not None
                     for item in rows
                 )
-                and (
-                    inning != 1
-                    or half != "top"
-                    or first["pa_number"] == 1
-                )
             )
+
+            if quality:
+                # 타석 사이에는 주루 등의 별도 사건이 존재할 수 있다.
+                # 따라서 공격팀 점수와 아웃은 감소하지 않아야 하고,
+                # 같은 반이닝 수비팀 점수는 유지되어야 한다.
+                other = "home" if side == "away" else "away"
+
+                quality = all(
+                    left["post"][f"{side}_score"]
+                    <= right["pre"][f"{side}_score"]
+                    and left["post"][f"{other}_score"]
+                    == right["pre"][f"{other}_score"]
+                    and left["post"]["outs"]
+                    <= right["pre"]["outs"]
+                    and left["post"]["outs"] < 3
+                    for left, right in zip(rows, rows[1:])
+                )
 
             confirmed_final = (
                 ending is not None
@@ -551,8 +630,17 @@ def summarize_innings(
                 and ending["pa_number"] == last["pa_number"]
             )
 
+            # 3아웃처럼 보이는 중간 기록을 실제 반이닝
+            # 마지막 타석으로 잘못 해석하지 않도록 한다.
+            at_half_end = (
+                last_in_half is None
+                or last_in_half.get((inning, half))
+                == last["pa_number"]
+            )
+
             completed = (
-                post is not None
+                at_half_end
+                and post is not None
                 and (
                     post["outs"] == 3
                     or confirmed_final
@@ -570,22 +658,27 @@ def summarize_innings(
                     and last is events[-1]
                     else "unavailable"
                 )
+
                 previous_totals[half] = None
                 continue
 
             total = post[f"{side}_score"]
 
+            # 이전 공격 종료 점수와 이번 공격 시작 점수가
+            # 일치해야 해당 이닝의 득점을 계산할 수 있다.
             if (
                 isinstance(total, int)
                 and isinstance(baseline, int)
                 and total >= baseline
-                and pre[f"{side}_score"] >= baseline
+                and pre[f"{side}_score"] == baseline
             ):
                 summary[f"{side}_runs"] = total - baseline
                 summary[f"{side}_status"] = "complete"
             else:
                 summary[f"{side}_status"] = "unavailable"
 
+            # 이번 득점을 확정할 수 없더라도 유효 종료 점수는
+            # 이후 이닝의 새로운 누적 점수 근거가 될 수 있다.
             previous_totals[half] = total
 
             if half != "bot":
@@ -836,6 +929,13 @@ class ReplayService:
                 if row["pa_number"] <= position
             ]
 
+            # 전체 반이닝의 마지막 기록은 내부 검증에만 사용한다.
+            # 아직 공개되지 않은 타석 번호를 응답에 추가하지 않는다.
+            last_in_half = {
+                (row["inning"], row["half"]): row["pa_number"]
+                for row in all_rows
+            }
+
             names = defaultdict(set)
 
             for row in db.execute(
@@ -877,6 +977,7 @@ class ReplayService:
         )
 
         def player(player_id: str, team_id: int) -> Row:
+            """팀·시즌·선수 ID의 고유한 이름만 표시한다."""
             candidates = names.get((player_id, team_id), set())
 
             return {
@@ -1083,7 +1184,11 @@ class ReplayService:
             "model": self.health(),
             "current": events[-1] if events else None,
             "events": events,
-            "innings": summarize_innings(events, ending),
+            "innings": summarize_innings(
+                events,
+                ending,
+                last_in_half,
+            ),
             "major_plays": major[:MAJOR_PA_LIMIT],
             "starters": observed_starters,
             "lineup": {

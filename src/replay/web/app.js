@@ -43,14 +43,18 @@ const ENDINGS = {
 };
 
 const state = {
+  teamId: null,
+  seasons: [],
+  games: [],
   gameId: null,
   replay: null,
   fullAnalysis: null,
   tab: "replay",
   playing: false,
-  busy: false,
   timer: null,
   generation: 0,
+  playbackEpoch: 0,
+  request: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -100,21 +104,22 @@ function participantName(player) {
   return player.name ?? `${player.player_id} (이름 미확인)`;
 }
 
+function reasonName(reason) {
+  return REASONS[reason] ?? "지원 근거 미확인";
+}
+
 function notice(message, error = false) {
   text("notice", message);
   $("notice").classList.toggle("error", error);
 }
 
-function reasonName(reason) {
-  return REASONS[reason] ?? "지원 근거 미확인";
-}
-
-async function api(path, parameters = {}) {
-  const query = new URLSearchParams(parameters);
-  const suffix = query.size ? `?${query.toString()}` : "";
+async function api(path, parameters = {}, signal = undefined) {
+  const query = new URLSearchParams(parameters).toString();
+  const suffix = query ? `?${query}` : "";
 
   const response = await fetch(`${path}${suffix}`, {
     cache: "no-store",
+    signal,
   });
 
   const data = await response.json();
@@ -128,27 +133,296 @@ async function api(path, parameters = {}) {
 
 function option(select, value, label) {
   const element = document.createElement("option");
-  element.value = value;
+
+  element.value = String(value);
   element.textContent = label;
+
   select.append(element);
+}
+
+/* 경기 선택 */
+
+function fillSelect(id, placeholder, entries = []) {
+  const select = $(id);
+
+  select.replaceChildren();
+  option(select, "", placeholder);
+
+  for (const entry of entries) {
+    option(select, entry.value, entry.label);
+  }
+
+  select.disabled = entries.length === 0;
+}
+
+function resetDates() {
+  fillSelect("month", "월 선택");
+  fillSelect("day", "일 선택");
+  fillSelect("game", "경기 선택");
+}
+
+function selectTeam(teamId) {
+  if (state.teamId === teamId) {
+    return;
+  }
+
+  clearGame();
+
+  state.teamId = teamId;
+  state.games = [];
+
+  for (const button of document.querySelectorAll(".team-button")) {
+    button.setAttribute(
+      "aria-pressed",
+      String(Number(button.dataset.team) === teamId),
+    );
+  }
+
+  fillSelect(
+    "season",
+    "연도 선택",
+    state.seasons.map((season) => ({
+      value: season,
+      label: `${season}년`,
+    })),
+  );
+
+  resetDates();
+
+  notice("선택한 팀의 경기 연도를 선택하세요.");
+}
+
+async function loadGames() {
+  clearGame();
+
+  const season = $("season").value;
+  const teamId = state.teamId;
+  const generation = state.generation;
+
+  state.games = [];
+  resetDates();
+
+  if (!season || teamId === null) {
+    notice("팀과 연도를 선택하세요.");
+    return;
+  }
+
+  notice("선택한 팀의 경기 기록을 불러오는 중입니다.");
+
+  try {
+    const result = await api("/api/games", { season });
+
+    if (generation !== state.generation) {
+      return;
+    }
+
+    // 홈 또는 원정으로 참가한 실제 경기만 선택한다.
+    state.games = result.games.filter(
+      (game) => game.home_team_id === teamId || game.away_team_id === teamId,
+    );
+
+    const months = [
+      ...new Set(state.games.map((game) => game.date.slice(5, 7))),
+    ].sort();
+
+    fillSelect(
+      "month",
+      "월 선택",
+      months.map((month) => ({
+        value: month,
+        label: `${Number(month)}월`,
+      })),
+    );
+
+    notice(
+      state.games.length
+        ? `${season}년 경기 ${state.games.length}개 · 월을 선택하세요.`
+        : "해당 팀과 연도의 재생 가능 경기 기록이 없습니다.",
+    );
+  } catch (error) {
+    if (generation === state.generation) {
+      notice(error.message, true);
+    }
+  }
+}
+
+function selectMonth() {
+  clearGame();
+
+  const month = $("month").value;
+  const season = $("season").value;
+
+  fillSelect("day", "일 선택");
+  fillSelect("game", "경기 선택");
+
+  if (!month || !season) {
+    notice("경기 월을 선택하세요.");
+    return;
+  }
+
+  const prefix = `${season}-${month}-`;
+
+  const days = [
+    ...new Set(
+      state.games
+        .filter((game) => game.date.startsWith(prefix))
+        .map((game) => game.date.slice(8, 10)),
+    ),
+  ].sort();
+
+  fillSelect(
+    "day",
+    "일 선택",
+    days.map((day) => ({
+      value: day,
+      label: `${Number(day)}일`,
+    })),
+  );
+
+  notice(
+    days.length
+      ? `${Number(month)}월 경기 날짜를 선택하세요.`
+      : "해당 월의 경기 기록이 없습니다.",
+  );
+}
+
+function gameLabel(game) {
+  const number = game.game_number > 0 ? ` · ${game.game_number}차전` : "";
+
+  return (
+    `${game.away_team} vs ${game.home_team}` + number + ` · ${game.game_id}`
+  );
+}
+
+function selectDay() {
+  clearGame();
+
+  const season = $("season").value;
+  const month = $("month").value;
+  const day = $("day").value;
+
+  fillSelect("game", "경기 선택");
+
+  if (!season || !month || !day) {
+    notice("경기 날짜를 선택하세요.");
+    return;
+  }
+
+  const date = `${season}-${month}-${day}`;
+
+  const games = state.games.filter((game) => game.date === date);
+
+  fillSelect(
+    "game",
+    "경기 선택",
+    games.map((game) => ({
+      value: game.game_id,
+      label: gameLabel(game),
+    })),
+  );
+
+  if (games.length === 1) {
+    // 해당 날짜에 경기가 하나뿐이면 자동으로 재생한다.
+    $("game").value = games[0].game_id;
+    loadGame();
+    return;
+  }
+
+  notice(
+    games.length
+      ? `${date} · 경기 ${games.length}개 중 하나를 선택하세요.`
+      : "해당 날짜의 경기 기록이 없습니다.",
+  );
+}
+
+/* 비동기 요청과 재생 상태 관리 */
+
+function beginRequest(kind) {
+  if (state.request) {
+    return null;
+  }
+
+  const request = {
+    kind,
+    generation: state.generation,
+    controller: new AbortController(),
+  };
+
+  state.request = request;
+  updateControls();
+
+  return request;
+}
+
+function isCurrentRequest(request) {
+  return (
+    state.request === request &&
+    state.generation === request.generation &&
+    !request.controller.signal.aborted
+  );
+}
+
+function finishRequest(request) {
+  if (state.request === request) {
+    state.request = null;
+    updateControls();
+  }
+}
+
+function cancelRequest(kind = null) {
+  const request = state.request;
+
+  if (!request || (kind !== null && request.kind !== kind)) {
+    return;
+  }
+
+  // 요청을 먼저 분리하여 늦게 도착한 응답을 폐기한다.
+  state.request = null;
+  request.controller.abort();
+
+  updateControls();
 }
 
 function stopPlayback() {
   state.playing = false;
+  state.playbackEpoch += 1;
+
   clearTimeout(state.timer);
   state.timer = null;
+
+  cancelRequest("auto");
   updateControls();
+}
+
+function cancelFullAnalysis() {
+  state.fullAnalysis = null;
+  cancelRequest("full");
+}
+
+function clearGame() {
+  stopPlayback();
+  cancelRequest();
+
+  state.generation += 1;
+  state.gameId = null;
+  state.replay = null;
+  state.fullAnalysis = null;
+
+  renderAll();
 }
 
 function updateControls() {
   const active = Boolean(state.replay);
-  const ready = active && !state.busy;
+  const busy = Boolean(state.request);
+  const ready = active && !busy;
+
   const atStart = !active || state.replay.pa_number === 0;
   const atEnd = !active || state.replay.record_end;
 
+  $("empty-state").hidden = active;
+  $("game-workspace").hidden = !active;
+
   for (const id of [
-    "previous-inning",
-    "previous-pa",
     "seek-inning",
     "seek-pa",
     "prefix-analysis",
@@ -161,160 +435,157 @@ function updateControls() {
   $("previous-pa").disabled = !ready || atStart;
   $("next-inning").disabled = !ready || atEnd;
   $("next-pa").disabled = !ready || atEnd;
-  $("play").disabled = !active || atEnd || (state.busy && !state.playing);
+
+  $("play").disabled = !active || atEnd || (busy && !state.playing);
+
+  for (const button of document.querySelectorAll(
+    "#timeline button, #major-rows button, #inning-rows button",
+  )) {
+    button.disabled = !ready;
+  }
 
   text("play", state.playing ? "일시정지" : "재생");
 }
 
 function schedulePlayback() {
   clearTimeout(state.timer);
+  state.timer = null;
 
-  if (!state.playing || !state.replay || state.replay.record_end) {
+  if (
+    !state.playing ||
+    !state.replay ||
+    state.replay.record_end ||
+    state.tab !== "replay"
+  ) {
     stopPlayback();
     return;
   }
 
+  if (state.request) {
+    return;
+  }
+
+  const epoch = state.playbackEpoch;
   const delay = BASE_INTERVAL_MS / Number($("speed").value);
 
   state.timer = setTimeout(async () => {
+    state.timer = null;
+
+    if (!state.playing || state.playbackEpoch !== epoch) {
+      return;
+    }
+
     await moveReplay("next", {}, true);
 
-    if (state.playing) {
+    // 이전 재생 루프가 새로운 재생을 덮어쓰지 않게 한다.
+    if (state.playing && state.playbackEpoch === epoch) {
       schedulePlayback();
     }
   }, delay);
 }
 
 function startPlayback() {
-  if (!state.replay || state.busy || state.replay.record_end) {
+  if (
+    !state.replay ||
+    state.request ||
+    state.replay.record_end ||
+    state.tab !== "replay" ||
+    state.playing
+  ) {
     return;
   }
 
   state.playing = true;
+  state.playbackEpoch += 1;
+
   updateControls();
   schedulePlayback();
 }
 
 function setTab(tab) {
+  stopPlayback();
+
+  if (state.tab !== tab) {
+    cancelRequest("move");
+  }
+
   state.tab = tab;
+
+  if (tab === "replay") {
+    cancelFullAnalysis();
+  }
 
   $("replay-panel").hidden = tab !== "replay";
   $("analysis-panel").hidden = tab !== "analysis";
 
   for (const name of ["replay", "analysis"]) {
     const active = name === tab;
+
     $(`${name}-tab`).classList.toggle("active", active);
     $(`${name}-tab`).setAttribute("aria-pressed", String(active));
   }
 
-  if (tab === "analysis") {
-    stopPlayback();
-    renderAnalysis();
-  }
-}
-
-function clearGame() {
-  stopPlayback();
-  state.generation += 1;
-  state.gameId = null;
-  state.replay = null;
-  state.fullAnalysis = null;
-  state.busy = false;
-  renderReplay();
-  renderAnalysis();
-  updateControls();
-}
-
-async function loadGames() {
-  clearGame();
-
-  const generation = state.generation;
-  const season = $("season").value;
-  const select = $("game");
-
-  select.replaceChildren();
-  option(select, "", "경기 선택");
-  select.disabled = true;
-
-  if (!season) {
-    return;
-  }
-
-  try {
-    const result = await api("/api/games", { season });
-
-    if (generation !== state.generation) {
-      return;
-    }
-
-    for (const game of result.games) {
-      option(
-        select,
-        game.game_id,
-        `${game.date} · ${game.away_team} vs ${game.home_team}` +
-          ` · ${game.game_id}`,
-      );
-    }
-
-    select.disabled = result.games.length === 0;
-    notice(`${season}년 재생 기록 보유 경기 ${result.games.length}개`);
-  } catch (error) {
-    if (generation === state.generation) {
-      notice(error.message, true);
-    }
-  }
+  renderAll();
 }
 
 async function loadGame() {
-  clearGame();
-
   const gameId = $("game").value;
 
+  clearGame();
+
   if (!gameId) {
+    notice("재생할 경기를 선택하세요.");
     return;
   }
 
   state.gameId = gameId;
-  state.busy = true;
 
-  const generation = state.generation;
+  const request = beginRequest("load");
 
-  updateControls();
+  if (!request) {
+    return;
+  }
+
+  notice("경기 기록을 불러오는 중입니다.");
 
   try {
-    const data = await api("/api/replay", {
-      game_id: gameId,
-      boundary: `${gameId}:0`,
-      move: "stay",
-    });
+    const data = await api(
+      "/api/replay",
+      {
+        game_id: gameId,
+        boundary: `${gameId}:0`,
+        move: "stay",
+      },
+      request.controller.signal,
+    );
 
-    if (generation !== state.generation) {
+    if (!isCurrentRequest(request)) {
       return;
     }
 
     state.replay = data;
-    setTab("replay");
-    renderReplay();
 
-    notice("경기 기록을 불러왔습니다. 자동 재생을 시작합니다.");
+    finishRequest(request);
+    setTab("replay");
+
+    notice("경기를 불러왔습니다. 자동 재생을 시작합니다.");
+
+    startPlayback();
   } catch (error) {
-    if (generation === state.generation) {
+    if (isCurrentRequest(request)) {
       notice(error.message, true);
     }
   } finally {
-    if (generation === state.generation) {
-      state.busy = false;
-      updateControls();
-
-      if (state.replay) {
-        startPlayback();
-      }
-    }
+    finishRequest(request);
   }
 }
 
 async function moveReplay(move, extra = {}, automatic = false) {
-  if (!state.replay || state.busy) {
+  if (!state.replay || state.request) {
+    return;
+  }
+
+  if (automatic && !state.playing) {
     return;
   }
 
@@ -322,34 +593,41 @@ async function moveReplay(move, extra = {}, automatic = false) {
     stopPlayback();
   }
 
-  state.busy = true;
-  const generation = state.generation;
-  updateControls();
+  const request = beginRequest(automatic ? "auto" : "move");
+
+  if (!request) {
+    return;
+  }
 
   try {
-    const data = await api("/api/replay", {
-      game_id: state.gameId,
-      boundary: state.replay.boundary,
-      move,
-      ...extra,
-    });
+    const data = await api(
+      "/api/replay",
+      {
+        game_id: state.gameId,
+        boundary: state.replay.boundary,
+        move,
+        ...extra,
+      },
+      request.controller.signal,
+    );
 
-    if (generation !== state.generation) {
+    if (!isCurrentRequest(request)) {
       return;
     }
 
     state.replay = data;
 
-    // 이동 이후 전체 분석 모드를 유지하지 않아
-    // 기본 재생 화면에 사후 정보가 남지 않게 한다.
+    // 위치가 바뀌면 전체 분석을 해제하고
+    // 현재 재생 경계 기준으로 다시 표시한다.
     state.fullAnalysis = null;
 
-    renderReplay();
-    renderAnalysis();
+    finishRequest(request);
 
     if (data.record_end) {
       stopPlayback();
     }
+
+    renderAll();
 
     notice(
       data.record_end
@@ -357,63 +635,70 @@ async function moveReplay(move, extra = {}, automatic = false) {
         : `현재 타석: ${data.pa_number}`,
     );
   } catch (error) {
-    if (generation === state.generation) {
+    if (isCurrentRequest(request)) {
+      finishRequest(request);
       stopPlayback();
       notice(error.message, true);
     }
   } finally {
-    if (generation === state.generation) {
-      state.busy = false;
-      updateControls();
-    }
+    finishRequest(request);
   }
 }
 
 async function requestFullAnalysis() {
-  if (!state.replay || state.busy) {
+  if (!state.replay || state.request || state.tab !== "analysis") {
     return;
   }
 
   stopPlayback();
-  state.busy = true;
 
-  const generation = state.generation;
+  const request = beginRequest("full");
 
-  updateControls();
+  if (!request) {
+    return;
+  }
 
   try {
-    const data = await api("/api/replay", {
-      game_id: state.gameId,
-      boundary: state.replay.boundary,
-      move: "full",
-    });
+    const data = await api(
+      "/api/replay",
+      {
+        game_id: state.gameId,
+        boundary: state.replay.boundary,
+        move: "full",
+      },
+      request.controller.signal,
+    );
 
-    if (generation !== state.generation) {
+    if (!isCurrentRequest(request) || state.tab !== "analysis") {
       return;
     }
 
-    // 전체 분석은 별도 상태로 보관한다.
-    // 기존 리플레이 경계는 변경하지 않는다.
+    // 전체 경기 분석은 별도 상태에만 보관한다.
     state.fullAnalysis = data;
+
     renderAnalysis();
 
-    notice("전체 경기 분석 모드입니다. 리플레이 위치는 유지됩니다.");
+    notice("전체 경기 분석 모드입니다. 재생 위치는 유지됩니다.");
   } catch (error) {
-    if (generation === state.generation) {
+    if (isCurrentRequest(request)) {
       notice(error.message, true);
     }
   } finally {
-    if (generation === state.generation) {
-      state.busy = false;
-      updateControls();
-    }
+    finishRequest(request);
   }
 }
 
 function selectPlay(boundary) {
+  if (!state.replay || state.request) {
+    return;
+  }
+
   setTab("replay");
+
   moveReplay("stay", { boundary });
 }
+
+/* 리플레이 화면 표시 */
 
 function renderBases(post) {
   const bases = post?.bases ?? [];
@@ -443,18 +728,29 @@ function renderBases(post) {
     .map((player, index) => (player == null ? null : `${index + 1}루`))
     .filter(Boolean);
 
+  if (post.outs === 3) {
+    text(
+      "runners",
+      occupied.length
+        ? `반이닝 종료 · 기록상 잔루 ${occupied.join(" · ")}`
+        : "반이닝 종료 · 기록상 잔루 없음",
+    );
+    return;
+  }
+
   text("runners", occupied.join(" · ") || "주자 없음");
 }
 
 function renderTimeline(data) {
   const container = $("timeline");
-
   container.replaceChildren();
 
   if (!data?.events.length) {
     const element = document.createElement("span");
+
     element.className = "muted";
     element.textContent = "재생 기록 없음";
+
     container.append(element);
     return;
   }
@@ -465,6 +761,7 @@ function renderTimeline(data) {
     const button = document.createElement("button");
 
     button.type = "button";
+
     button.textContent =
       `${event.inning}${halfName(event.half)}` + ` · ${event.pa_number}`;
 
@@ -497,6 +794,7 @@ function renderPlayers(data) {
     );
 
     const list = $(`${side}-lineup`);
+
     list.replaceChildren();
 
     for (const batter of data?.lineup[side] ?? []) {
@@ -546,6 +844,7 @@ function renderReplay() {
   }
 
   text("event-name", current ? eventName(current.event) : "—");
+
   text("position", `타석 ${data?.pa_number ?? 0}`);
 
   renderBases(post);
@@ -559,8 +858,11 @@ function renderReplay() {
   );
 
   text("pre-wp", percent(prediction?.pre.win_probability));
+
   text("post-wp", percent(prediction?.post.win_probability));
+
   text("wpa", points(change));
+
   changeClass($("wpa"), change);
 
   text(
@@ -590,15 +892,16 @@ function renderReplay() {
   );
 
   $("pa-input").value = data?.pa_number ?? 0;
+  $("inning-input").value = current?.inning ?? 1;
 
-  if (current) {
-    $("inning-input").value = current.inning;
-  }
+  // 승인된 M4 시즌 규칙에 맞춰 이닝 선택 상한을 설정한다.
+  $("inning-input").max = data?.game.season >= 2025 ? 11 : 12;
 
   renderTimeline(data);
   renderPlayers(data);
-  updateControls();
 }
+
+/* 경기 분석 그래프와 표 */
 
 function svgElement(name, attrs, content = null) {
   const element = document.createElementNS(SVG_NS, name);
@@ -616,13 +919,13 @@ function svgElement(name, attrs, content = null) {
 
 function renderChart(innings) {
   const svg = $("wp-chart");
+
   svg.replaceChildren();
 
   const left = 55;
   const right = 710;
   const top = 20;
   const bottom = 260;
-
   const count = Math.max(innings.length, 1);
 
   const x = (inning) =>
@@ -726,6 +1029,7 @@ function renderChart(innings) {
 
 function tableCell(row, value, change = null) {
   const element = document.createElement("td");
+
   element.textContent = value ?? "—";
 
   if (change !== null) {
@@ -733,6 +1037,7 @@ function tableCell(row, value, change = null) {
   }
 
   row.append(element);
+
   return element;
 }
 
@@ -742,6 +1047,7 @@ function playCell(row, label, boundary) {
 
   button.type = "button";
   button.textContent = label;
+
   button.addEventListener("click", () => selectPlay(boundary));
 
   cell.append(button);
@@ -766,6 +1072,7 @@ function analysisData() {
 
 function renderInningRows(innings) {
   const body = $("inning-rows");
+
   body.replaceChildren();
 
   for (const inning of innings) {
@@ -801,6 +1108,7 @@ function renderInningRows(innings) {
 
 function renderMajorRows(plays) {
   const body = $("major-rows");
+
   body.replaceChildren();
 
   for (const play of plays) {
@@ -814,6 +1122,7 @@ function renderMajorRows(plays) {
     tableCell(row, eventName(play.event));
     tableCell(row, percent(play.pre_win_probability));
     tableCell(row, percent(play.post_win_probability));
+
     tableCell(row, points(play.wpa_pp), play.wpa_pp);
 
     body.append(row);
@@ -832,10 +1141,16 @@ function renderComparison() {
   );
 
   const container = $("compare-result");
+
   container.replaceChildren();
 
-  if (!first || !second) {
-    container.textContent = "비교할 이닝이 없습니다.";
+  if (innings.length < 2 || !first || !second) {
+    container.textContent = "비교할 이닝이 부족합니다.";
+    return;
+  }
+
+  if (first.inning === second.inning) {
+    container.textContent = "서로 다른 두 이닝을 선택하세요.";
     return;
   }
 
@@ -872,6 +1187,7 @@ function renderComparison() {
       : `홈 승리 확률 차이: ${points(difference)}`;
 
   changeClass(change, difference);
+
   container.append(change);
 }
 
@@ -890,6 +1206,18 @@ function resetCompareOptions(innings) {
       select.value = previous;
     } else if (id === "compare-b" && innings.length) {
       select.value = String(innings.at(-1).inning);
+    }
+
+    select.disabled = innings.length < 2;
+  }
+
+  if (innings.length >= 2 && $("compare-a").value === $("compare-b").value) {
+    const alternative = innings.find(
+      (inning) => String(inning.inning) !== $("compare-a").value,
+    );
+
+    if (alternative) {
+      $("compare-b").value = String(alternative.inning);
     }
   }
 }
@@ -921,28 +1249,54 @@ function renderAnalysis() {
   renderComparison();
 }
 
-async function initialize() {
+function renderAll() {
+  renderReplay();
+  renderAnalysis();
   updateControls();
-  renderChart([]);
+}
+
+/* 화면 초기화와 사용자 이벤트 */
+
+async function initialize() {
+  renderAll();
 
   try {
     const health = await api("/api/health");
     const seasons = await api("/api/seasons");
 
+    state.seasons = [...seasons.seasons].sort(
+      (first, second) => second - first,
+    );
+
+    $("team-field").disabled = state.seasons.length === 0;
+
     text("connection", "M4 연결 완료");
 
-    for (const season of seasons.seasons) {
-      option($("season"), season, `${season} 시즌`);
-    }
+    notice(
+      state.seasons.length
+        ? "먼저 경기 리플레이를 진행할 팀을 선택하세요."
+        : "재생 가능한 시즌 기록이 없습니다.",
+    );
 
-    notice(`저장 모델: ${health.predictor} · 시즌을 선택하세요.`);
+    $("connection").title = `저장 예측기: ${health.predictor}`;
   } catch (error) {
+    $("team-field").disabled = true;
+
     text("connection", "서버 연결 실패");
+
     notice(error.message, true);
   }
 }
 
+for (const button of document.querySelectorAll(".team-button")) {
+  button.addEventListener("click", () =>
+    selectTeam(Number(button.dataset.team)),
+  );
+}
+
 $("season").addEventListener("change", loadGames);
+$("month").addEventListener("change", selectMonth);
+$("day").addEventListener("change", selectDay);
 $("game").addEventListener("change", loadGame);
 
 $("replay-tab").addEventListener("click", () => setTab("replay"));
@@ -958,7 +1312,7 @@ $("play").addEventListener("click", () => {
 });
 
 $("speed").addEventListener("change", () => {
-  if (state.playing && !state.busy) {
+  if (state.playing && !state.request) {
     schedulePlayback();
   }
 });
@@ -977,7 +1331,9 @@ $("seek-inning").addEventListener("click", () => {
   const input = $("inning-input");
 
   if (input.reportValidity()) {
-    moveReplay("inning", { inning: input.value });
+    moveReplay("inning", {
+      inning: input.value,
+    });
   }
 });
 
@@ -994,12 +1350,21 @@ $("seek-pa").addEventListener("click", () => {
 $("full-analysis").addEventListener("click", requestFullAnalysis);
 
 $("prefix-analysis").addEventListener("click", () => {
-  state.fullAnalysis = null;
-  renderAnalysis();
+  cancelFullAnalysis();
+
+  renderAll();
+
+  notice("현재 재생 위치 기준 분석으로 돌아왔습니다.");
 });
 
 $("compare-a").addEventListener("change", renderComparison);
 
 $("compare-b").addEventListener("change", renderComparison);
+
+window.addEventListener("pagehide", () => {
+  stopPlayback();
+  cancelRequest();
+  state.generation += 1;
+});
 
 initialize();
