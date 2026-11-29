@@ -368,7 +368,7 @@
     };
   }
 
-  function buildPanel(replayPanel) {
+  function buildPanel() {
     const panel = node("section", "", "panel ai-broadcast-panel");
 
     panel.id = "ai-commentary-panel";
@@ -412,9 +412,7 @@
     const controls = node("div", "", "ai-preparation-actions");
 
     const prepare = action("중계 준비", "primary");
-    const skip = action("중계 없이 재생");
-
-    controls.append(prepare, skip);
+    controls.append(prepare);
 
     const scene = node("div", "경기를 선택하세요.", "ai-scene");
 
@@ -502,12 +500,7 @@
 
     tools.append(choices, controls, form, evidenceDetails, lineup);
     panel.append(header, status, scene, source, roles, tools);
-    const transport = replayPanel.querySelector(".broadcast-controls");
-    if (transport) {
-      transport.after(panel);
-    } else {
-      replayPanel.append(panel);
-    }
+    $("replay-transport-slot").after(panel);
 
     return {
       panel,
@@ -515,7 +508,6 @@
       crew,
       status,
       prepare,
-      skip,
       scene,
       source,
       caster,
@@ -915,7 +907,9 @@
     document.addEventListener("kbo-score-format", () =>
       renderScoreboardTable(scoreboard, state.replay),
     );
-    const ui = buildPanel(replayPanel);
+    const ui = buildPanel();
+    const playbackPreparation = $("playback-preparation");
+    const skip = $("skip-commentary");
 
     let configured = false;
     let checked = false;
@@ -927,7 +921,6 @@
     let lastCacheKey = "";
     let lastQuestionKey = "";
     let lastScoreKey = "";
-    let resumeAfterChange = false;
 
     function currentTarget() {
       if (!state.replay) {
@@ -994,16 +987,36 @@
       const active = Boolean(state.replay);
       const enabled = configured && active && ui.preset.value !== "off";
 
-      const preparing = Boolean(
-        session && ["preparing", "busy"].includes(session.status),
-      );
-
-      ui.prepare.disabled = !enabled || preparing;
-      ui.skip.disabled = !active || !preparing;
+      ui.prepare.disabled = !enabled || Boolean(session?.running);
+      playbackPreparation.hidden = !mustWaitForPreparation();
+      skip.disabled = Boolean(state.request);
+      $("playback-preparation-status").textContent = checked
+        ? "AI 중계를 준비하고 있습니다."
+        : "AI 중계 설정을 확인하고 있습니다.";
 
       ui.question.disabled = !enabled || !state.replay?.current;
 
       ui.submit.disabled = ui.question.disabled || Boolean(questionRequest);
+    }
+
+    function mustWaitForPreparation() {
+      return Boolean(
+        session &&
+        session.status !== "skipped" &&
+        (!checked || (configured && session.running)),
+      );
+    }
+
+    function resumeAfterPreparation() {
+      if (!state.waitingForCommentary || mustWaitForPreparation()) {
+        return;
+      }
+      if (!configured || ["failed", "cancelled"].includes(session?.status)) {
+        notice("AI 중계를 사용할 수 없어 경기 기록으로 재생합니다.");
+      } else {
+        notice("AI 중계 준비가 끝나 재생합니다.");
+      }
+      startPlayback();
     }
 
     function showStatus() {
@@ -1052,7 +1065,7 @@
       );
     }
 
-    async function prepareSession(candidate, resume) {
+    async function prepareSession(candidate) {
       if (!configured || !isSessionCurrent(candidate)) {
         return;
       }
@@ -1060,12 +1073,6 @@
       if (candidate.running) {
         return;
       }
-
-      if (state.playing) {
-        stopPlayback();
-      }
-
-      const playbackEpoch = state.playbackEpoch;
 
       candidate.controller?.abort();
       candidate.controller = new AbortController();
@@ -1129,15 +1136,7 @@
           showStatus();
           updateButtons();
 
-          if (
-            resume &&
-            state.playbackEpoch === playbackEpoch &&
-            state.tab === "replay" &&
-            !state.request &&
-            !state.replay.record_end
-          ) {
-            startPlayback();
-          }
+          resumeAfterPreparation();
         }
       }
     }
@@ -1250,31 +1249,16 @@
         return;
       }
 
-      const resume = state.playing || resumeAfterChange;
-      resumeAfterChange = false;
-
       session = {
         key,
         target,
         status: "idle",
         controller: new AbortController(),
         running: false,
-        resume,
       };
 
-      // 경기 선택 직후 기존 자동 재생을 시작하기 전에
-      // 사전 중계 준비를 먼저 진행한다.
-      if (!checked) {
-        if (resume) {
-          stopPlayback();
-        }
-
-        session.waitingForConfig = true;
-        return;
-      }
-
       if (configured) {
-        void prepareSession(session, resume);
+        void prepareSession(session);
       }
     }
 
@@ -1312,66 +1296,58 @@
       }
     }
 
+    function applyCommentaryChoice() {
+      const resume = state.playing || state.waitingForCommentary;
+      if (resume) {
+        stopPlayback();
+      }
+      synchronize();
+      if (resume) {
+        requestPlayback();
+      }
+    }
+
     function changeCommentary() {
       localOverride = true;
-
-      const resume = Boolean(state.playing || session?.resume);
-
-      resumeAfterChange = ui.preset.value !== "off" && resume;
-      cancelSession();
-      synchronize();
-
-      if (
-        ui.preset.value === "off" &&
-        resume &&
-        !state.request &&
-        state.tab === "replay"
-      ) {
-        startPlayback();
-      }
+      applyCommentaryChoice();
     }
 
     ui.preset.addEventListener("change", changeCommentary);
     ui.crew.addEventListener("change", changeCommentary);
 
     ui.prepare.addEventListener("click", () => {
-      if (session && configured) {
-        void prepareSession(
-          session,
-          state.playing || state.replay?.pa_number === 0,
-        );
+      if (!session || !configured || session.running) {
+        return;
+      }
+      const resume = state.playing || state.waitingForCommentary;
+      if (resume) {
+        stopPlayback();
+      }
+      void prepareSession(session);
+      if (resume) {
+        requestPlayback();
       }
     });
 
-    ui.skip.addEventListener("click", () => {
-      const previous = session;
+    skip.addEventListener("click", () => {
       const target = currentTarget();
-
-      if (!previous || !target) {
+      if (!target || !mustWaitForPreparation()) {
         return;
       }
 
       cancelSession();
-
       session = {
         key: gameKey(target),
         target,
         status: "skipped",
         controller: new AbortController(),
         running: false,
-        resume: false,
       };
 
       showStatus();
       updateButtons();
-
-      if (
-        state.tab === "replay" &&
-        !state.request &&
-        !state.replay.record_end
-      ) {
-        startPlayback();
-      }
+      notice("AI 중계를 건너뛰고 경기 기록으로 재생합니다.");
+      startPlayback();
     });
 
     ui.form.addEventListener("submit", async (event) => {
@@ -1494,7 +1470,7 @@
       ) {
         ui.preset.value = savedPreset();
         ui.crew.value = savedCrew();
-        synchronize();
+        applyCommentaryChoice();
       }
     });
 
@@ -1504,6 +1480,13 @@
       abortRequest(questionRequest);
       observer.disconnect();
     });
+
+    window.KboCommentary = {
+      waitForPlayback() {
+        synchronize();
+        return mustWaitForPreparation();
+      },
+    };
 
     renderCrew(ui);
     synchronize();
@@ -1523,35 +1506,20 @@
         checked = true;
         configured = result.enabled === true;
 
-        const candidate = session;
-
-        if (candidate?.waitingForConfig) {
-          candidate.waitingForConfig = false;
-
-          if (configured) {
-            void prepareSession(candidate, candidate.resume);
-          } else if (candidate.resume && state.tab === "replay") {
-            startPlayback();
-          }
+        if (configured && session?.status === "idle") {
+          void prepareSession(session);
         }
 
         showStatus();
         updateButtons();
+        resumeAfterPreparation();
       })
       .catch(() => {
         checked = true;
         configured = false;
-
-        if (
-          session?.waitingForConfig &&
-          session.resume &&
-          state.tab === "replay"
-        ) {
-          startPlayback();
-        }
-
         showStatus();
         updateButtons();
+        resumeAfterPreparation();
       });
   }
 

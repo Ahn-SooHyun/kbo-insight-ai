@@ -75,6 +75,7 @@ const state = {
   fullAnalysis: null,
   tab: "replay",
   playing: false,
+  waitingForCommentary: false,
   timer: null,
   generation: 0,
   playbackEpoch: 0,
@@ -419,6 +420,7 @@ function cancelRequest(kind = null) {
 
 function stopPlayback() {
   state.playing = false;
+  state.waitingForCommentary = false;
   state.playbackEpoch += 1;
 
   clearTimeout(state.timer);
@@ -471,7 +473,8 @@ function updateControls() {
   $("previous-pa").disabled = !ready || atStart;
   $("next-inning").disabled = !ready || atEnd;
   $("next-pa").disabled = !ready || atEnd;
-  $("play").disabled = !active || atEnd || (busy && !state.playing);
+  $("play").disabled =
+    !active || atEnd || state.waitingForCommentary || (busy && !state.playing);
 
   for (const button of document.querySelectorAll(
     "#timeline button, #major-rows button, #inning-rows button",
@@ -479,7 +482,11 @@ function updateControls() {
     button.disabled = !ready;
   }
 
-  const label = state.playing ? "일시정지" : "재생";
+  const label = state.waitingForCommentary
+    ? "중계 준비 중"
+    : state.playing
+      ? "일시정지"
+      : "재생";
 
   text("play", label);
   $("play").dataset.playing = String(state.playing);
@@ -490,12 +497,7 @@ function schedulePlayback() {
   clearTimeout(state.timer);
   state.timer = null;
 
-  if (
-    !state.playing ||
-    !state.replay ||
-    state.replay.record_end ||
-    state.tab !== "replay"
-  ) {
+  if (!state.playing || !state.replay || state.replay.record_end) {
     stopPlayback();
     return;
   }
@@ -522,36 +524,60 @@ function schedulePlayback() {
   }, delay);
 }
 
+function canStartPlayback() {
+  return Boolean(
+    state.replay &&
+    !state.request &&
+    !state.replay.record_end &&
+    !state.playing,
+  );
+}
+
+function requestPlayback() {
+  if (!canStartPlayback() || state.waitingForCommentary) {
+    return;
+  }
+  if (window.KboCommentary?.waitForPlayback()) {
+    state.waitingForCommentary = true;
+    notice("AI 중계를 준비하는 중입니다.");
+    updateControls();
+    return;
+  }
+  startPlayback();
+}
+
 function startPlayback() {
-  if (
-    !state.replay ||
-    state.request ||
-    state.replay.record_end ||
-    state.tab !== "replay" ||
-    state.playing
-  ) {
+  if (!canStartPlayback()) {
     return;
   }
 
+  state.waitingForCommentary = false;
   state.playing = true;
   state.playbackEpoch += 1;
+
+  if (state.fullAnalysis) {
+    cancelFullAnalysis();
+    renderAnalysis();
+  }
 
   updateControls();
   schedulePlayback();
 }
 
 function setTab(tab) {
-  stopPlayback();
-
-  if (state.tab !== tab) {
-    cancelRequest("move");
-  }
-
   state.tab = tab;
 
   if (tab === "replay") {
     cancelFullAnalysis();
     $("technical-details").open = false;
+  }
+
+  const transport = $("replay-controls");
+  const destination = $(
+    tab === "replay" ? "replay-transport-slot" : "analysis-panel",
+  );
+  if (transport.parentElement !== destination) {
+    destination.prepend(transport);
   }
 
   $("replay-panel").hidden = tab !== "replay";
@@ -606,8 +632,8 @@ async function loadGame() {
     finishRequest(request);
     setTab("replay");
 
-    notice("경기를 불러왔습니다. 자동 재생을 시작합니다.");
-    startPlayback();
+    notice("경기를 불러왔습니다.");
+    requestPlayback();
   } catch (error) {
     if (isCurrentRequest(request)) {
       notice(error.message, true);
@@ -1358,6 +1384,25 @@ function renderAnalysis() {
       : `현재 재생 위치까지 분석 · 타석 ${data?.pa_number ?? 0}`,
   );
 
+  const full = state.fullAnalysis !== null;
+  for (const [id, selected] of [
+    ["prefix-analysis", !full],
+    ["full-analysis", full],
+  ]) {
+    $(id).classList.toggle("primary", selected);
+    $(id).setAttribute("aria-pressed", String(selected));
+  }
+
+  const supported = innings.filter((inning) =>
+    Number.isFinite(inning.home_win_probability),
+  );
+  text(
+    "inning-analysis-status",
+    supported.length
+      ? `확률 확인 ${supported.length}개 이닝 · 최근 ${supported.at(-1).inning}회말`
+      : "홈 공격 종료와 M4 계산이 확인되는 이닝부터 승리 확률을 표시합니다.",
+  );
+
   renderChart(innings);
   renderInningRows(innings);
   renderMajorRows(data?.major_plays ?? []);
@@ -1423,7 +1468,7 @@ $("month").addEventListener("change", selectMonth);
 $("day").addEventListener("change", selectDay);
 $("game").addEventListener("change", loadGame);
 
-window.KboPredictions.connectReplay(stopPlayback, eventName);
+window.KboPredictions.connectReplay();
 
 $("replay-tab").addEventListener("click", () => setTab("replay"));
 $("analysis-tab").addEventListener("click", () => setTab("analysis"));
@@ -1432,7 +1477,7 @@ $("play").addEventListener("click", () => {
   if (state.playing) {
     stopPlayback();
   } else {
-    startPlayback();
+    requestPlayback();
   }
 });
 

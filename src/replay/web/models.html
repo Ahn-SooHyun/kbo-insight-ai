@@ -34,14 +34,31 @@
           확인합니다.
         </p>
       </header>
+      <section class="model-update-grid" aria-label="수치 업데이트 기준">
+        <article class="panel model-update">
+          <h2>고정 평가 결과</h2>
+          <p>
+            2026년 정규시즌 테스트에서 확정한 수치입니다. 새 평가 결과를 웹에
+            반영하면 바뀝니다.
+          </p>
+        </article>
+        <article class="panel model-update">
+          <h2>서버 모델 연결 상태</h2>
+          <p id="model-connection-summary" role="status">서버 확인 중</p>
+          <p class="muted">
+            페이지를 열 때 서버 시작 시점에 로드한 모델의 연결 상태를
+            확인합니다.
+          </p>
+        </article>
+      </section>
       <section
         class="panel analytics-results model-chart-section"
         aria-labelledby="model-chart-title"
       >
         <h2 id="model-chart-title">고정 평가 · 기준 모델 대비 변화</h2>
         <p class="muted">
-          각 카드의 막대는 같은 지표의 기준값과 운영값입니다. 가로 길이는 카드별
-          척도를 사용하며, 오차가 낮을수록 좋습니다.
+          카드 안에서 기준 모델과 운영 모델을 비교합니다. 막대의 척도는 카드마다
+          다르며, 오차가 작을수록 좋습니다.
         </p>
         <div class="model-chart-grid" id="model-performance-chart"></div>
       </section>
@@ -51,7 +68,7 @@
           평가 기간은 2026년 1월 1일 이상, 11월 26일 미만(KST)입니다. 표의 오차
           지표는 같은 유효 표본에서 낮을수록 좋습니다.
         </p>
-        <div class="table-scroll analytics-table">
+        <div class="table-scroll analytics-table model-catalog-table">
           <table>
             <thead>
               <tr>

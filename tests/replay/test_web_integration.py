@@ -222,6 +222,7 @@ class WebIntegrationTest(unittest.TestCase):
                 dates = predictions.player_anchors("hf:1", role, 2001)
                 self.assertEqual(dates["recommended"], anchor.isoformat())
                 self.assertEqual(dates["anchors"][0]["confirmed"], 2)
+                self.assertEqual(dates["anchors"][0]["partial"], 1)
                 if role == "pitcher":
                     self.assertIsNone(result["actual"]["7d"]["derived"]["whip"])
                     self.assertEqual(result["actual"]["28d"]["derived"]["whip"], 3)

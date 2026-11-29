@@ -160,6 +160,12 @@
     const mode = byId("season-forecast-retrospective");
     const status = byId("season-forecast-status");
     const results = byId("season-forecast-results");
+    const tabs = byId("season-view-tabs");
+    const animatedPanels = results.querySelectorAll(
+      ".podium-wrap, .analytics-table",
+    );
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let transition = [];
     let forecast;
     shortcuts(input);
     for (const field of [input, mode]) {
@@ -172,6 +178,9 @@
 
     function render() {
       const postseason = location.hash === "#postseason";
+      const view = postseason ? "postseason" : "regular";
+      const changed = tabs.dataset.view !== view;
+      tabs.dataset.view = view;
       byId("regular-view").ariaCurrent = postseason ? "false" : "page";
       byId("postseason-view").ariaCurrent = postseason ? "page" : "false";
       if (!forecast) {
@@ -191,28 +200,25 @@
           : regularFirst;
       const modeLabel = {
         retrospective_schedule_assumption: "사후 확정 일정 가정",
-        provided_snapshot_unverified: "스냅샷 기재 공개 시각 사용",
-        completed_regular_season: "정규시즌 완료",
+        provided_snapshot_unverified: "공개 일정 스냅샷 · 기재 시각 기준",
+        completed_regular_season: "정규시즌 확정 경기 기록",
       };
       byId("season-results-title").textContent = postseason
         ? "M1 · 포스트시즌 전망"
         : completed
           ? "정규시즌 최종 순위 · 실제 기록"
           : "M1 · 정규시즌 전망";
+      byId("season-as-of-summary").textContent = dateLabel(forecast.as_of_kst);
       byId("season-schedule-summary").textContent =
-        `${dateLabel(forecast.as_of_kst)} KST · ${modeLabel[schedule.mode] ?? "일정 판본"}`;
+        modeLabel[schedule.mode] ?? "일정 출처 미확인";
       byId("season-run-summary").textContent =
         `${forecast.iterations.toLocaleString("ko-KR")}회 · 시드 ${forecast.seed}`;
-      const overview = byId("season-overview");
-      overview.replaceChildren();
-      for (const [label, value] of [
-        ["기준일 전 완료", forecast.completed_games],
-        ["편성된 잔여 경기", forecast.scheduled_games],
-        ["일정 미확보", forecast.missing_games],
+      for (const [id, count] of [
+        ["season-completed-summary", forecast.completed_games],
+        ["season-scheduled-summary", forecast.scheduled_games],
+        ["season-missing-summary", forecast.missing_games],
       ]) {
-        const tile = node("div", "", "season-tile");
-        tile.append(node("span", label), node("strong", `${value}경기`));
-        overview.append(tile);
+        byId(id).textContent = `${count.toLocaleString("ko-KR")}경기`;
       }
 
       drawPodium(teams, score, postseason, completed);
@@ -287,8 +293,26 @@
               ],
         );
       }
+
+      if (changed && !results.hidden && !reducedMotion.matches) {
+        transition.forEach((animation) => animation.cancel());
+        transition = [...animatedPanels].map((panel) =>
+          panel.animate(
+            [
+              { opacity: 0.7, transform: "translateY(5px)" },
+              { opacity: 1, transform: "translateY(0)" },
+            ],
+            { duration: 190, easing: "ease-out" },
+          ),
+        );
+      }
     }
 
+    reducedMotion.addEventListener("change", (event) => {
+      if (event.matches) {
+        transition.forEach((animation) => animation.cancel());
+      }
+    });
     window.addEventListener("hashchange", render);
     render();
     submit(form, status, results, async () => {
@@ -397,8 +421,23 @@
     ];
     for (const [model, measure, baseline, operating] of measures) {
       const card = node("article", "", "model-chart");
-      const title = node("h3", model);
-      card.append(title, node("p", measure, "muted"));
+      const difference = (100 * (operating - baseline)) / baseline;
+      const trend =
+        difference < 0 ? "positive" : difference > 0 ? "negative" : "";
+      const movement =
+        difference < 0 ? "감소" : difference > 0 ? "증가" : "변화 없음";
+      const heading = node("div", "", "model-chart-heading");
+      heading.append(
+        node("h3", model),
+        node(
+          "span",
+          difference
+            ? `오차 ${decimal(Math.abs(difference))}% ${movement}`
+            : movement,
+          `model-trend ${trend}`,
+        ),
+      );
+      card.append(heading, node("p", measure, "model-chart-measure"));
       for (const [label, value, style] of [
         ["기준", baseline, "baseline"],
         ["운영", operating, "operating"],
@@ -407,18 +446,10 @@
         const bar = node("progress", "");
         bar.max = Math.max(baseline, operating);
         bar.value = value;
-        bar.setAttribute("aria-label", `${model} ${measure} ${label}`);
-        line.append(node("span", label), bar, node("span", value.toFixed(6)));
+        bar.setAttribute("aria-hidden", "true");
+        line.append(node("span", label), bar, node("strong", value.toFixed(6)));
         card.append(line);
       }
-      const difference = (100 * (operating - baseline)) / baseline;
-      card.append(
-        node(
-          "p",
-          `운영 오차 ${difference < 0 ? "감소" : "증가"} ${decimal(Math.abs(difference))}%`,
-          difference < 0 ? "positive" : "negative",
-        ),
-      );
       chart.append(card);
     }
   }
@@ -426,20 +457,31 @@
   async function models() {
     modelCharts();
     const statuses = [...document.querySelectorAll("[data-model]")];
+    const summary = byId("model-connection-summary");
     try {
       const data = await read("/api/models");
+      let loaded = 0;
       for (const cell of statuses) {
         const model = data.models.find(
           (item) => item.name === cell.dataset.model,
         );
-        cell.textContent = model?.loaded ? "저장 모델 연결됨" : "미연결";
+        const connected = model?.loaded === true;
+        loaded += Number(connected);
+        const status = node(
+          "span",
+          connected ? "연결됨" : "미연결",
+          `model-connection ${connected ? "positive" : "muted"}`,
+        );
         if (model) {
-          cell.title = `실행 ID ${model.run_id}`;
+          status.title = `실행 ID ${model.run_id}`;
         }
+        cell.replaceChildren(status);
       }
+      summary.textContent = `운영 예측기 ${statuses.length}개 중 ${loaded}개 연결`;
     } catch {
+      summary.textContent = "서버 연결 상태를 확인하지 못했습니다.";
       statuses.forEach((cell) => {
-        cell.textContent = "연결 상태 확인 실패";
+        cell.textContent = "확인 실패";
       });
     }
   }

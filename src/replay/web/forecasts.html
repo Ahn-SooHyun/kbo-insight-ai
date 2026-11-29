@@ -35,8 +35,19 @@
         </p>
       </header>
 
-      <nav class="analytics-tabs" aria-label="전망 종류">
-        <a href="#regular-season" id="regular-view">정규시즌 전망</a>
+      <details class="panel screen-model-note">
+        <summary>이 화면에서 사용한 모델</summary>
+        <p>
+          <strong>M1</strong>의 경기 예측을 시뮬레이션에 사용합니다. 정규시즌
+          종료 기준일에는 확정 순위를 표시하고, 이때 포스트시즌 전망은 확정
+          시드와 M1 경기 예측을 사용합니다.
+        </p>
+      </details>
+
+      <nav class="analytics-tabs" id="season-view-tabs" aria-label="전망 종류">
+        <a href="#regular-season" id="regular-view" aria-current="page"
+          >정규시즌 전망</a
+        >
         <a href="#postseason" id="postseason-view">포스트시즌 전망</a>
       </nav>
 
@@ -92,13 +103,31 @@
         hidden
       >
         <div class="analytics-results-heading">
-          <div>
-            <h2 id="season-results-title"></h2>
-            <p id="season-schedule-summary" class="muted"></p>
-          </div>
+          <h2 id="season-results-title"></h2>
           <p id="season-run-summary" class="analytics-pill"></p>
         </div>
-        <div id="season-overview" class="season-overview"></div>
+        <dl class="season-overview" aria-label="계산에 사용한 조건">
+          <div class="season-tile">
+            <dt>기준일 (KST)</dt>
+            <dd id="season-as-of-summary"></dd>
+          </div>
+          <div class="season-tile">
+            <dt>일정 출처</dt>
+            <dd id="season-schedule-summary"></dd>
+          </div>
+          <div class="season-tile">
+            <dt>기준일 전 완료</dt>
+            <dd id="season-completed-summary"></dd>
+          </div>
+          <div class="season-tile">
+            <dt>편성된 잔여 경기</dt>
+            <dd id="season-scheduled-summary"></dd>
+          </div>
+          <div class="season-tile">
+            <dt>일정 미확보</dt>
+            <dd id="season-missing-summary"></dd>
+          </div>
+        </dl>
         <section class="podium-wrap" aria-labelledby="season-podium-title">
           <h3 id="season-podium-title"></h3>
           <div id="season-podium" class="season-podium"></div>

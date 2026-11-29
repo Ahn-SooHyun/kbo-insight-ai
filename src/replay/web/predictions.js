@@ -54,12 +54,13 @@ window.KboPredictions = (() => {
 
   let gameId = null;
   let boundary = null;
-  let replayRequest = null;
   let gameRequest = null;
+  let currentPa = null;
 
   let pregame;
   let scoreFormat = "mixed";
   let matchupRequest;
+  let matchupResult;
 
   function expectedRuns(value) {
     if (!Number.isFinite(value)) {
@@ -101,54 +102,132 @@ window.KboPredictions = (() => {
     }
   }
 
-  async function loadMatchup() {
-    const output = byId("matchup-other-models");
-    if (!byId("matchup-model-summary").open) {
-      return;
+  function showMatchup(result) {
+    const m2 = sortedProbabilities(
+      result.m2.prediction?.probabilities ?? {},
+    )[0];
+    const last = result.m5.at(-1);
+    const m5 = sortedProbabilities(last?.prediction?.pitch_type ?? {})[0];
+    const actualPlate = result.m2.actual?.event;
+    const actualPitch = last?.actual?.pitch_type;
+    byId("matchup-other-models").replaceChildren(
+      Object.assign(document.createElement("span"), {
+        textContent: m2
+          ? `M2 · 최상위 예측 ${eventName(m2[0])} ${percent(m2[1])}` +
+            (actualPlate ? ` · 실제 ${eventName(actualPlate)}` : "")
+          : "M2 · 타석 예측 미지원",
+      }),
+      Object.assign(document.createElement("span"), {
+        textContent: m5
+          ? `M5 · ${last.pitch_number}구 최상위 예상 구종 ${m5[0]} ${percent(m5[1])}` +
+            (actualPitch ? ` · 실제 ${actualPitch}` : "")
+          : "M5 · 투구 예측 미지원",
+      }),
+    );
+  }
+
+  function showPlayComparison(data) {
+    const plate = byId("plate-probabilities");
+    const pitches = byId("pitch-probabilities");
+    const m2 = data.m2.prediction?.probabilities;
+    plate.replaceChildren();
+    pitches.replaceChildren();
+
+    for (const [name, probability] of sortedProbabilities(m2 ?? {})) {
+      row(plate, [
+        eventName(name),
+        percent(probability),
+        data.m2.actual?.event === name ? "실제" : "",
+      ]);
     }
-    if (!boundary || boundary.endsWith(":0")) {
-      output.textContent = "공개된 타석에서 M2·M5를 조회할 수 있습니다.";
+    for (const { pitch_number, actual, prediction } of data.m5) {
+      row(pitches, [
+        pitch_number,
+        actual ? `${actual.pitch_type} / ${actual.pitch_result}` : "—",
+        formatAxis(prediction.pitch_type),
+        formatAxis(prediction.pitch_result),
+      ]);
+    }
+
+    const gameState = data.m4;
+    byId("plate-state-values").textContent = gameState
+      ? `공격팀 반이닝 잔여 기대득점 ${decimal(gameState.pre.remaining_expected_runs)} → ${decimal(gameState.post.remaining_expected_runs)} · ` +
+        `타석 실제 득점 ${gameState.actual_runs} · 타석 득점 가치 ${decimal(gameState.run_value)} · ` +
+        `타석 직전 상황 중요도 ${decimal(gameState.importance?.value)}`
+      : "";
+    const messages = [`타석 ${currentPa} 기준`];
+    if (!m2) {
+      messages.push("M2 타석 예측 미지원");
+    }
+    if (!data.m5.length) {
+      messages.push("M5 투구 예측 미지원");
+    }
+    if (data.m1.actual) {
+      messages.push(
+        `공식 최종 점수 원정 ${data.m1.actual.away} : ${data.m1.actual.home} 홈`,
+      );
+    }
+    plate.closest("table").hidden = !plate.rows.length;
+    pitches.closest("table").hidden = !pitches.rows.length;
+    byId("play-prediction-tables").hidden =
+      !plate.rows.length && !pitches.rows.length;
+    byId("play-prediction-status").textContent = messages.join(" · ");
+  }
+
+  async function refreshPlayPredictions() {
+    const summary =
+      state.tab === "replay" && byId("matchup-model-summary").open;
+    const comparison = state.tab === "analysis";
+    const output = summary
+      ? byId("matchup-other-models")
+      : byId("play-prediction-status");
+    if (!summary && !comparison) {
+      matchupRequest?.controller.abort();
+      matchupRequest = null;
       return;
     }
 
-    matchupRequest?.abort();
-    const controller = new AbortController();
-    const target = boundary;
-    matchupRequest = controller;
-    output.textContent = "현재 타석의 모델 값을 확인하고 있습니다.";
+    if (currentPa === null) {
+      output.textContent = "첫 타석이 재생되면 예측과 실제 기록을 표시합니다.";
+      return;
+    }
+    if (matchupResult?.boundary === boundary) {
+      (summary ? showMatchup : showPlayComparison)(matchupResult.data);
+      return;
+    }
+
+    output.textContent = `타석 ${currentPa}의 M2·M5 예측을 확인하고 있습니다.`;
+    if (matchupRequest) {
+      return;
+    }
+
+    // 재생 속도가 빨라도 한 요청만 진행하고, 응답 뒤에는 최신 타석만 조회한다.
+    const request = { boundary, controller: new AbortController() };
+    matchupRequest = request;
     try {
-      const result = await read(
+      const data = await read(
         "/api/replay-predictions",
-        { game_id: gameId, boundary: target },
-        controller.signal,
+        { game_id: gameId, boundary: request.boundary },
+        request.controller.signal,
       );
-      if (controller.signal.aborted || boundary !== target) {
-        return;
+      if (matchupRequest === request && request.boundary === boundary) {
+        matchupResult = { boundary, data };
+        void refreshPlayPredictions();
       }
-      const m2 = sortedProbabilities(
-        result.m2.prediction?.probabilities ?? {},
-      )[0];
-      const last = result.m5.at(-1);
-      const m5 = sortedProbabilities(last?.prediction?.pitch_type ?? {})[0];
-      const actualPlate = result.m2.actual?.event;
-      const actualPitch = last?.actual?.pitch_type;
-      output.replaceChildren(
-        Object.assign(document.createElement("span"), {
-          textContent: m2
-            ? `M2 · 최상위 예측 ${eventName(m2[0])} ${percent(m2[1])}` +
-              (actualPlate ? ` · 실제 ${eventName(actualPlate)}` : "")
-            : "M2 · 타석 예측 미지원",
-        }),
-        Object.assign(document.createElement("span"), {
-          textContent: m5
-            ? `M5 · ${last.pitch_number}구 최상위 예상 구종 ${m5[0]} ${percent(m5[1])}` +
-              (actualPitch ? ` · 실제 ${actualPitch}` : "")
-            : "M5 · 투구 예측 미지원",
-        }),
-      );
     } catch (error) {
-      if (!controller.signal.aborted) {
-        output.textContent = error.message;
+      if (matchupRequest === request && request.boundary === boundary) {
+        const currentOutput =
+          state.tab === "replay"
+            ? byId("matchup-other-models")
+            : byId("play-prediction-status");
+        currentOutput.textContent = error.message;
+      }
+    } finally {
+      if (matchupRequest === request) {
+        matchupRequest = null;
+        if (request.boundary !== boundary) {
+          void refreshPlayPredictions();
+        }
       }
     }
   }
@@ -157,26 +236,28 @@ window.KboPredictions = (() => {
     const nextGame = snapshot?.game.game_id ?? null;
     const nextBoundary = snapshot?.boundary ?? null;
 
-    if (nextBoundary !== boundary) {
+    const gameChanged = nextGame !== gameId;
+    if (gameChanged) {
+      gameId = nextGame;
+      matchupRequest?.controller.abort();
+      matchupRequest = null;
+      matchupResult = null;
+    }
+    if (nextBoundary !== boundary || gameChanged) {
       boundary = nextBoundary;
-      replayRequest?.abort();
-      matchupRequest?.abort();
-      byId("matchup-other-models").textContent = "";
-      if (!state.playing) {
-        void loadMatchup();
-      }
+      currentPa = snapshot?.current ? snapshot.pa_number : null;
       byId("play-prediction-status").textContent = "";
       byId("plate-state-values").textContent = "";
       byId("plate-probabilities").replaceChildren();
       byId("pitch-probabilities").replaceChildren();
-      byId("load-play-predictions").disabled = !snapshot?.current;
+      byId("play-prediction-tables").hidden = true;
     }
+    void refreshPlayPredictions();
 
-    if (nextGame === gameId) {
+    if (!gameChanged) {
       return;
     }
 
-    gameId = nextGame;
     gameRequest?.abort();
     pregame = null;
     renderGame();
@@ -220,7 +301,7 @@ window.KboPredictions = (() => {
       .join(" · ");
   }
 
-  function connectReplay(stopPlayback, eventName) {
+  function connectReplay() {
     const modeNotes = {
       floor: "기대득점의 소수부를 버려 표시합니다.",
       round: "기대득점을 가장 가까운 정수로 표시합니다.",
@@ -241,96 +322,13 @@ window.KboPredictions = (() => {
       });
     }
 
-    byId("matchup-model-summary").addEventListener("toggle", () => {
-      if (byId("matchup-model-summary").open) {
-        stopPlayback();
-        void loadMatchup();
-      } else {
-        matchupRequest?.abort();
-      }
-    });
-    byId("matchup-analysis-link").addEventListener("click", () => {
-      stopPlayback();
-      byId("analysis-tab").click();
-      byId("load-play-predictions").click();
-    });
-
-    byId("load-play-predictions").addEventListener("click", async () => {
-      if (!gameId || !boundary) {
-        return;
-      }
-
-      stopPlayback();
-      replayRequest?.abort();
-      const controller = new AbortController();
-      replayRequest = controller;
-      byId("play-prediction-status").textContent =
-        "현재 타석의 예측을 계산하는 중입니다.";
-
-      try {
-        const data = await read(
-          "/api/replay-predictions",
-          {
-            game_id: gameId,
-            boundary,
-          },
-          controller.signal,
-        );
-        if (replayRequest !== controller || controller.signal.aborted) {
-          return;
-        }
-
-        const plate = byId("plate-probabilities");
-        const pitches = byId("pitch-probabilities");
-        const m2 = data.m2.prediction?.probabilities;
-        plate.replaceChildren();
-        pitches.replaceChildren();
-
-        for (const [name, probability] of sortedProbabilities(m2 ?? {})) {
-          row(plate, [
-            eventName(name),
-            percent(probability),
-            data.m2.actual?.event === name ? "실제" : "",
-          ]);
-        }
-
-        for (const { pitch_number, actual, prediction } of data.m5) {
-          row(pitches, [
-            pitch_number,
-            actual ? `${actual.pitch_type} / ${actual.pitch_result}` : "—",
-            formatAxis(prediction.pitch_type),
-            formatAxis(prediction.pitch_result),
-          ]);
-        }
-
-        const gameState = data.m4;
-        if (gameState) {
-          byId("plate-state-values").textContent =
-            `공격팀 반이닝 잔여 기대득점 ${decimal(gameState.pre.remaining_expected_runs)} → ` +
-            `${decimal(gameState.post.remaining_expected_runs)} · ` +
-            `타석 실제 득점 ${gameState.actual_runs} · 타석 득점 가치 ${decimal(gameState.run_value)} · ` +
-            `타석 직전 상황 중요도 ${decimal(gameState.importance?.value)}`;
-        }
-
-        const messages = [];
-        if (!m2) {
-          messages.push("비교 가능한 타석 결과 예측이 없습니다.");
-        }
-        if (!data.m5.length) {
-          messages.push("비교 가능한 실제 투구와 예측이 없습니다.");
-        }
-        if (data.m1.actual) {
-          messages.push(
-            `공식 최종 점수 원정 ${data.m1.actual.away} : ${data.m1.actual.home} 홈`,
-          );
-        }
-        byId("play-prediction-status").textContent = messages.join(" ");
-      } catch (error) {
-        if (replayRequest === controller && !controller.signal.aborted) {
-          byId("play-prediction-status").textContent = error.message;
-        }
-      }
-    });
+    byId("matchup-model-summary").addEventListener(
+      "toggle",
+      refreshPlayPredictions,
+    );
+    byId("matchup-analysis-link").addEventListener("click", () =>
+      byId("analysis-tab").click(),
+    );
   }
 
   function connectPlayer(selection) {
@@ -341,6 +339,14 @@ window.KboPredictions = (() => {
     const suggested = byId("player-forecast-recommended");
     const submit = byId("player-forecast-submit");
     const formatDate = (iso) => (iso ? iso.replaceAll("-", ". ") : "");
+    const results = byId("player-forecast-results");
+    const periodStatus = byId("player-forecast-period-status");
+    const periodButtons = [
+      ...results.querySelectorAll("[data-forecast-period]"),
+    ];
+    let activePeriod = "7d";
+    let forecast;
+
     let request;
     let datesRequest;
     let selectedPlayer;
@@ -348,6 +354,8 @@ window.KboPredictions = (() => {
 
     function clearResult() {
       request?.abort();
+      forecast = null;
+      results.hidden = true;
       output.replaceChildren();
     }
 
@@ -384,11 +392,10 @@ window.KboPredictions = (() => {
         }
 
         for (const item of result.anchors) {
-          const label = item.confirmed
-            ? `확정 ${item.confirmed}/3기간`
-            : item.observed
-              ? `부분 관측 ${item.observed}/3기간`
-              : "예측만 가능";
+          const label =
+            item.confirmed || item.partial
+              ? `확정 ${item.confirmed}/3 · 일부 관측 ${item.partial}/3`
+              : "관측 비교 자료 없음";
           dates.add(
             new Option(
               `${formatDate(item.anchor)} (월) · ${label}`,
@@ -423,6 +430,83 @@ window.KboPredictions = (() => {
           : missing;
       }
       return `${format(value)}${period.scope === "partial_observed" ? " (부분)" : ""}`;
+    }
+
+    function periodDescription(period) {
+      if (!period || period.scope === "unavailable") {
+        return "관측 미지원 · 비교에 사용할 관측값이 없습니다.";
+      }
+      if (period.scope === "confirmed") {
+        return "확정 · 선택한 기간의 검증된 관측값입니다.";
+      }
+
+      const end = formatDate(period.observed_through_exclusive);
+      const reason =
+        period.status === "partial_unfinished"
+          ? "기간이 끝나지 않았습니다."
+          : period.status === "partial"
+            ? "일부 기록이 누락됐거나 품질 기준을 통과하지 못했습니다."
+            : "기간 전체의 기록을 확정할 수 없습니다.";
+      return `일부 관측 · ${end} 전까지 확인된 경기만 집계했습니다. ${reason}`;
+    }
+
+    function difference(value, observed, period, rate = false) {
+      if (
+        period?.scope !== "confirmed" ||
+        !Number.isFinite(value) ||
+        !Number.isFinite(observed)
+      ) {
+        return "—";
+      }
+      const rounded = Number(
+        ((observed - value) * (rate ? 100 : 1)).toFixed(2),
+      );
+      return `${rounded > 0 ? "+" : ""}${rounded === 0 ? "0.00" : decimal(rounded)}${rate ? "%p" : ""}`;
+    }
+
+    function renderPeriod() {
+      if (!forecast) {
+        return;
+      }
+
+      const prediction = forecast.prediction.periods[activePeriod];
+      const actual = forecast.actual?.[activePeriod];
+      const active = periodButtons.find(
+        (button) => button.dataset.forecastPeriod === activePeriod,
+      );
+      periodStatus.textContent = `${active.textContent} · ${formatDate(forecast.prediction.sample_date)} 기준 · ${periodDescription(actual)}`;
+      output.replaceChildren();
+
+      for (const [metric, value] of Object.entries(prediction.counts)) {
+        const observed = actual?.counts?.[metric];
+        row(output, [
+          labels[metric] ?? metric,
+          decimal(value),
+          observedText(observed, actual, String),
+          difference(value, observed, actual),
+        ]);
+      }
+      for (const [metric, value] of Object.entries(prediction.derived)) {
+        const rate = metric.endsWith("_rate");
+        const format = rate ? percent : decimal;
+        const observed = actual?.derived?.[metric];
+        row(output, [
+          labels[metric] ?? metric,
+          Number.isFinite(value) ? format(value) : "분모 없음",
+          observedText(observed, actual, format, "분모 없음"),
+          difference(value, observed, actual, rate),
+        ]);
+      }
+    }
+
+    for (const button of periodButtons) {
+      button.addEventListener("click", () => {
+        activePeriod = button.dataset.forecastPeriod;
+        periodButtons.forEach((item) =>
+          item.setAttribute("aria-pressed", String(item === button)),
+        );
+        renderPeriod();
+      });
     }
 
     dates.addEventListener("change", () => {
@@ -463,50 +547,10 @@ window.KboPredictions = (() => {
           return;
         }
 
-        const periods = [];
-        for (const [key, title] of [
-          ["7d", "7일"],
-          ["28d", "28일"],
-          ["remaining", "잔여 시즌"],
-        ]) {
-          const prediction = result.prediction.periods[key];
-          const actual = result.actual?.[key];
-          const end = actual?.observed_through_exclusive;
-          periods.push(
-            `${title} ${
-              actual?.scope === "confirmed"
-                ? "확정"
-                : actual?.scope === "partial_observed"
-                  ? `${formatDate(end)} 전까지 부분 관측`
-                  : "관측 미지원"
-            }`,
-          );
-
-          for (const [metric, value] of Object.entries(prediction.counts)) {
-            row(output, [
-              title,
-              labels[metric] ?? metric,
-              decimal(value),
-              observedText(actual?.counts?.[metric], actual, String),
-            ]);
-          }
-          for (const [metric, value] of Object.entries(prediction.derived)) {
-            const format = metric.endsWith("_rate") ? percent : decimal;
-            row(output, [
-              title,
-              labels[metric] ?? metric,
-              Number.isFinite(value) ? format(value) : "분모 없음",
-              observedText(
-                actual?.derived?.[metric],
-                actual,
-                format,
-                "분모 없음",
-              ),
-            ]);
-          }
-        }
-
-        status.textContent = `${formatDate(result.prediction.sample_date)} 기준 · ${periods.join(" / ")}`;
+        forecast = result;
+        renderPeriod();
+        results.hidden = false;
+        status.textContent = "";
       } catch (error) {
         if (!controller.signal.aborted) {
           status.textContent = error.message;

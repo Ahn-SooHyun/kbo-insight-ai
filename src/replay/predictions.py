@@ -268,7 +268,8 @@ class PredictionService:
         with closing(open_readonly(self.replay.model_path)) as db:
             rows = db.execute(f"""
                 SELECT x.sample_date AS anchor, COUNT(CASE WHEN t.usable = 1 THEN 1 END) AS confirmed,
-                       COUNT(CASE WHEN t.observed_games > 0 THEN 1 END) AS observed
+                       COUNT(CASE WHEN t.observed_games > 0 THEN 1 END) AS observed,
+                       COUNT(CASE WHEN t.usable = 0 AND t.observed_games > 0 THEN 1 END) AS partial
                 FROM {name}_index x JOIN {name}_inputs i USING (sample_id)
                 LEFT JOIN {name}_targets t USING (sample_id)
                 WHERE x.player_id = ? AND i.known_team_id = ?

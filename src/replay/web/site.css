@@ -542,3 +542,18 @@ a:focus-visible,
     padding: 18px;
   }
 }
+
+.screen-model-note {
+  margin-block: 0 1rem;
+  padding: 0.75rem 1rem;
+}
+.screen-model-note summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.screen-model-note p {
+  margin-block: 0.55rem 0;
+}
+.analytics-page .screen-model-note {
+  margin: 0;
+}

@@ -37,8 +37,7 @@
 
 .analytics-form,
 .date-shortcuts,
-.team-strength-detail,
-.analytics-tabs {
+.team-strength-detail {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
@@ -79,16 +78,74 @@
   min-height: 2.6rem;
 }
 
+.analytics-tabs {
+  position: relative;
+  isolation: isolate;
+  justify-self: start;
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
+  max-inline-size: 100%;
+  padding: 0.3rem;
+  gap: 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--panel);
+}
+
+.analytics-tabs::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.3rem;
+  inset-inline-start: 0.3rem;
+  inline-size: calc((100% - 0.9rem) / 2);
+  border: 1px solid #4e8ccb;
+  border-radius: 0.7rem;
+  background: #225d9a;
+  pointer-events: none;
+}
+
+.analytics-tabs[data-view="postseason"]::before {
+  transform: translateX(calc(100% + 0.3rem));
+}
+
 .analytics-tabs a {
-  padding: 0.65rem 1rem;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: 2.65rem;
+  padding-inline: clamp(0.4rem, 3vw, 1rem);
   border: 1px solid transparent;
   border-radius: 0.7rem;
+  color: var(--text);
+  text-align: center;
+  text-decoration: none;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.analytics-tabs a:hover:not([aria-current="page"]) {
+  border-color: var(--line);
 }
 
 .analytics-tabs a[aria-current="page"] {
-  background: #225d9a;
-  border-color: #4e8ccb;
   color: #fff;
+}
+
+.analytics-tabs a:focus-visible {
+  outline: 3px solid #8ab2f3;
+  outline-offset: 2px;
+}
+
+@media (max-width: 360px) {
+  .analytics-tabs {
+    grid-template-columns: 1fr 1fr;
+    inline-size: 100%;
+  }
+
+  .analytics-tabs a {
+    font-size: 0.85rem;
+    padding-inline: 0.35rem;
+  }
 }
 
 .analytics-results-heading {
@@ -124,8 +181,10 @@
   border-radius: 0.65rem;
 }
 
-.season-tile strong {
-  font-size: 1.25rem;
+.season-tile dd {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
 }
 
 .season-podium {
@@ -253,66 +312,121 @@
   }
 }
 
-.analytics-tabs {
-  justify-self: start;
-  display: inline-flex;
-  align-items: stretch;
-  padding: 0.3rem;
-  gap: 0.3rem;
-  border: 1px solid var(--line);
-  border-radius: 0.9rem;
-  background: var(--panel);
-}
-
-.analytics-tabs a {
-  flex: 1;
-  text-align: center;
-  color: var(--text);
-  text-decoration: none;
-  font-weight: 700;
-}
-
-.analytics-tabs a:hover {
-  border-color: var(--line);
-}
-
+.model-update-grid,
 .model-chart-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
-  gap: 0.75rem;
+  gap: 0.8rem;
+}
+
+.model-update {
+  margin: 0;
+  padding: 0.95rem 1rem;
+  border-inline-start: 3px solid var(--accent);
+}
+
+.model-update h2,
+.model-update p {
+  margin: 0;
+}
+
+.model-update h2 {
+  font-size: 1rem;
+  margin-bottom: 0.3rem;
+}
+
+#model-connection-summary {
+  font-weight: 750;
 }
 
 .model-chart {
   min-width: 0;
-  padding: 0.9rem 1rem;
+  padding: 1rem;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
+  background: var(--preference-surface);
 }
 
-.model-chart h3,
-.model-chart p {
-  margin: 0 0 0.6rem;
+.model-chart-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.model-chart h3 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.model-chart-measure {
+  margin: 0.25rem 0 0.7rem;
+  color: var(--muted);
+}
+
+.model-trend,
+.model-connection {
+  padding: 0.15rem 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.83rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .model-chart-line {
   display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr) 4.4rem;
+  grid-template-columns: 2rem minmax(0, 1fr) 6.5ch;
   align-items: center;
-  gap: 0.5rem;
-  margin-block: 0.3rem;
+  gap: 0.55rem;
+  margin-block: 0.45rem;
   font-variant-numeric: tabular-nums;
+}
+
+.model-chart-line strong {
+  font-size: 1rem;
+  text-align: right;
 }
 
 .model-chart-line progress {
   width: 100%;
-  height: 0.6rem;
-  accent-color: #8fa4bc;
+  height: 0.72rem;
+  accent-color: var(--muted);
 }
 
 .model-chart-line.operating progress {
-  accent-color: #3b86ce;
+  accent-color: var(--accent);
 }
 
-.model-chart-line + p {
-  margin: 0.65rem 0 0;
+.model-catalog-table table {
+  min-inline-size: 44rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .analytics-tabs::before {
+    transition: transform 180ms ease-out;
+  }
+
+  .analytics-tabs a {
+    transition:
+      color 150ms ease,
+      border-color 150ms ease;
+  }
+
+  .model-chart {
+    animation: model-chart-enter 210ms ease-out both;
+  }
+}
+
+@keyframes model-chart-enter {
+  from {
+    opacity: 0.7;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

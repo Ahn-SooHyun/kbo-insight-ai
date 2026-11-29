@@ -307,3 +307,15 @@
 .player-forecast-controls select {
   width: 100%;
 }
+
+.player-forecast-periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.65rem;
+}
+.player-forecast-periods button[aria-pressed="true"] {
+  background: #225d9a;
+  border-color: #4e8ccb;
+  color: #fff;
+}
