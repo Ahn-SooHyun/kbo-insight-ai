@@ -286,6 +286,16 @@
     let loadingRecord = false;
     let resumeRequest = false;
 
+    const resetForecast = window.KboPredictions.connectPlayer(() =>
+      detail
+        ? {
+            team: teamId,
+            role: role.value,
+            player_id: detail.player.player_id,
+          }
+        : null,
+    );
+
     function cancel() {
       request?.abort();
       request = null;
@@ -308,6 +318,7 @@
     }
 
     function clearDetail() {
+      resetForecast();
       detail = null;
 
       $("player-detail").hidden = true;

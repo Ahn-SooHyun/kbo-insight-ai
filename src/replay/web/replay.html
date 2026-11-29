@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/preferences.css" />
     <link rel="stylesheet" href="/records.css" />
     <script src="/records.js" defer></script>
+    <script src="/predictions.js" defer></script>
     <script src="/app.js" defer></script>
   </head>
   <body>
@@ -24,6 +25,7 @@
           <a href="/">홈</a>
           <a href="/replay" aria-current="page">경기 리플레이</a>
           <a href="/players">선수 기록</a>
+          <a href="/forecasts">시즌 전망</a>
           <a href="/settings">설정</a>
         </nav>
       </div>
@@ -209,6 +211,8 @@
             </div>
           </div>
         </section>
+
+        <p id="pregame-prediction" class="muted" role="status"></p>
 
         <nav class="tabs broadcast-tabs" aria-label="경기 메뉴">
           <button
@@ -655,6 +659,43 @@
         </section>
 
         <section id="analysis-panel" hidden>
+          <section class="panel">
+            <h2>현재 타석의 예측과 실제</h2>
+            <button id="load-play-predictions" type="button" disabled>
+              현재 타석 비교
+            </button>
+            <p id="play-prediction-status" class="muted" role="status"></p>
+            <p id="plate-state-values" class="muted"></p>
+            <div class="table-scroll">
+              <table>
+                <caption>
+                  타석 결과 확률
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">결과</th>
+                    <th scope="col">확률</th>
+                    <th scope="col">관측</th>
+                  </tr>
+                </thead>
+                <tbody id="plate-probabilities"></tbody>
+              </table>
+              <table>
+                <caption>
+                  타석 내 실제 투구와 확률
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">투구</th>
+                    <th scope="col">실제 구종·결과</th>
+                    <th scope="col">구종 확률</th>
+                    <th scope="col">결과 확률</th>
+                  </tr>
+                </thead>
+                <tbody id="pitch-probabilities"></tbody>
+              </table>
+            </div>
+          </section>
           <section class="panel">
             <div class="section-heading">
               <div>

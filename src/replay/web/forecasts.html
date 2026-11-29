@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KBO Insight AI | 2026 시즌 전망</title>
+    <script src="/preferences.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <link rel="stylesheet" href="/preferences.css" />
+    <link rel="stylesheet" href="/records.css" />
+    <script src="/forecasts.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header portal-header">
+      <div class="shell header-content">
+        <a class="brand" href="/"
+          ><span class="brand-symbol">K</span>KBO Insight AI</a
+        >
+        <nav class="site-nav" aria-label="메인 메뉴">
+          <a href="/">홈</a>
+          <a href="/replay">경기 리플레이</a>
+          <a href="/players">선수 기록</a>
+          <a href="/forecasts" aria-current="page">시즌 전망</a>
+          <a href="/settings">설정</a>
+        </nav>
+      </div>
+    </header>
+    <main class="shell">
+      <section class="page-heading">
+        <div>
+          <h1>2026 시즌 전망</h1>
+          <p class="muted">
+            정규시즌 잔여 경기와 한국시리즈를 같은 반복에서 계산합니다.
+          </p>
+        </div>
+      </section>
+      <section class="panel">
+        <form class="record-filters" id="season-forecast-form">
+          <label
+            >기준일 (KST)
+            <input
+              id="season-forecast-date"
+              type="date"
+              min="2026-03-28"
+              max="2026-10-14"
+              value="2026-09-01"
+              required
+            />
+          </label>
+          <label>
+            <input id="season-forecast-retrospective" type="checkbox" />
+            사후 확정 일정으로 가정
+          </label>
+          <button id="season-forecast-submit" type="submit">전망 계산</button>
+        </form>
+        <p class="muted">
+          승인 공개 일정 파일을 지정한 경우 기준일 이전 공개 여부를 확인합니다.
+          사후 일정 모드는 경기 식별 정보와 편성만 가정합니다.
+        </p>
+        <p id="season-forecast-status" role="status"></p>
+      </section>
+      <section class="panel" id="season-forecast-results" hidden>
+        <h2>정규시즌 순위·한국시리즈 우승</h2>
+        <p id="season-schedule-summary" class="muted"></p>
+        <p class="muted">
+          확률 뒤 괄호는 해당 팀의 유효 반복 수입니다. 미결정 반복과 미확보
+          일정은 별도로 표시합니다.
+        </p>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">팀</th>
+                <th scope="col">기대 승수</th>
+                <th scope="col">기대 순위</th>
+                <th scope="col">정규시즌 1위</th>
+                <th scope="col">포스트시즌 진출</th>
+                <th scope="col">한국시리즈 우승</th>
+              </tr>
+            </thead>
+            <tbody id="season-forecast-rows"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel" id="team-strength" hidden>
+        <h2>기준일 이전 팀 전력</h2>
+        <p class="muted">관측 정규시즌 성적과 최근 28일 성적입니다.</p>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">팀</th>
+                <th scope="col">승–패–무</th>
+                <th scope="col">승률</th>
+                <th scope="col">경기당 득점</th>
+                <th scope="col">경기당 실점</th>
+                <th scope="col">최근 승–패–무</th>
+                <th scope="col">최근 승률</th>
+              </tr>
+            </thead>
+            <tbody id="team-strength-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

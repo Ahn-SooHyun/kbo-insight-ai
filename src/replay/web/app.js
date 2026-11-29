@@ -994,6 +994,7 @@ function renderReplay() {
   const data = state.replay;
   const current = data?.current;
 
+  window.KboPredictions.replayChanged(data);
   renderScoreboard(data);
   renderBases(current?.post);
   renderMatchup(data);
@@ -1413,6 +1414,8 @@ $("season").addEventListener("change", loadGames);
 $("month").addEventListener("change", selectMonth);
 $("day").addEventListener("change", selectDay);
 $("game").addEventListener("change", loadGame);
+
+window.KboPredictions.connectReplay(stopPlayback, eventName);
 
 $("replay-tab").addEventListener("click", () => setTab("replay"));
 $("analysis-tab").addEventListener("click", () => setTab("analysis"));

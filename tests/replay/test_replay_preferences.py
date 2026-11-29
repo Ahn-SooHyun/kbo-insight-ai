@@ -249,6 +249,7 @@ class ReplayPreferencesTest(unittest.TestCase):
                             [
                                 "/preferences.js",
                                 "/records.js",
+                                "/predictions.js",
                                 "/app.js",
                             ],
                         )
@@ -258,6 +259,7 @@ class ReplayPreferencesTest(unittest.TestCase):
                             scripts,
                             [
                                 "/preferences.js",
+                                "/predictions.js",
                                 "/records.js",
                             ],
                         )

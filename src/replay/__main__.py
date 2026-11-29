@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 import sqlite3
 from urllib.parse import parse_qs, urlsplit
+from typing import cast
 
 from .commentary import (
     MAX_REQUEST_BYTES,
@@ -24,6 +25,9 @@ from .media import (
     read_asset,
 )
 from .presentation import add_presentation, half_boundary
+from .predictions import PredictionService
+from .season_forecasts import SeasonForecastService
+from ..models.game_outcome.model import Model as GameOutcomeModel
 from .records import game_records, list_players, player_record
 from ..settings import SettingsError, load_settings
 
@@ -43,6 +47,7 @@ STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/replay": ("replay.html", "text/html; charset=utf-8"),
     "/players": ("players.html", "text/html; charset=utf-8"),
+    "/forecasts": ("forecasts.html", "text/html; charset=utf-8"),
     "/settings": ("settings.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/site.css": ("site.css", "text/css; charset=utf-8"),
@@ -53,6 +58,8 @@ STATIC_FILES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/preferences.js": ("preferences.js", "text/javascript; charset=utf-8"),
     "/records.js": ("records.js", "text/javascript; charset=utf-8"),
+    "/predictions.js": ("predictions.js", "text/javascript; charset=utf-8"),
+    "/forecasts.js": ("forecasts.js", "text/javascript; charset=utf-8"),
 }
 
 
@@ -109,10 +116,14 @@ class ReplayHTTPServer(ThreadingHTTPServer):
         service: ReplayService,
         media: dict[str, MediaAsset] | None = None,
         commentary: CommentaryService | None = None,
+        predictions: PredictionService | None = None,
+        season_forecasts: SeasonForecastService | None = None,
     ) -> None:
         self.service = service
         self.media = dict(media or {})
         self.commentary = commentary
+        self.predictions = predictions
+        self.season_forecasts = season_forecasts
 
         super().__init__(address, ReplayHandler)
 
@@ -383,6 +394,48 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
         if path == "/api/replay":
             return self.dispatch_replay(params)
+
+        if path == "/api/season-forecast":
+            allow_query(params, {"as_of", "retrospective"})
+            forecasts = self.server.season_forecasts
+            if forecasts is None:
+                raise ReplayError("2026년 전망에 필요한 승인 저장 M1이 없습니다.", 503)
+
+            mode = query_value(params, "retrospective", "no")
+            if mode not in {"yes", "no"}:
+                raise ReplayError("일정 가정 선택 값이 올바르지 않습니다.")
+
+            return forecasts.run(query_value(params, "as_of"), mode == "yes")
+
+        if path in ("/api/replay-predictions", "/api/player-prediction"):
+            forecasts = self.server.predictions
+            if forecasts is None:
+                raise ReplayError("저장 예측 서비스가 준비되지 않았습니다.", 503)
+
+            if path == "/api/player-prediction":
+                allow_query(params, {"player_id", "role", "anchor", "team"})
+                return forecasts.player(
+                    query_value(params, "player_id"),
+                    query_value(params, "role"),
+                    query_value(params, "anchor"),
+                    query_integer(params, "team"),
+                )
+
+            allow_query(params, {"game_id", "boundary"})
+            game_id = query_value(params, "game_id")
+            boundary = query_value(params, "boundary")
+            if len(game_id) > 64 or len(boundary) > 96:
+                raise ReplayError("경기 식별자 길이 오류")
+
+            replay = service.replay(game_id, boundary)
+            return {
+                "game_id": game_id,
+                "boundary": replay["boundary"],
+                "m1": forecasts.game(game_id, replay),
+                "m2": forecasts.plate(game_id, replay["current"]),
+                "m4": forecasts.game_state(replay["current"]),
+                "m5": forecasts.pitches(game_id, replay["current"]),
+            }
 
         if path == "/api/commentary-status":
             allow_query(params, set())
@@ -673,6 +726,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=DEFAULT_PORT,
     )
 
+    parser.add_argument(
+        "--forecast-schedule",
+        type=Path,
+        help="2026년 전망에 사용할 승인 공개 일정 스냅샷 JSON",
+    )
+
     args = parser.parse_args(argv)
 
     if not 1024 <= args.port <= 65535:
@@ -707,18 +766,29 @@ def main(argv: Sequence[str] | None = None) -> int:
             service,
         )
 
+        predictions = PredictionService.load(service, settings.models_dir)
+        season_forecasts = None
+        if "m1" in predictions.models:
+            season_forecasts = SeasonForecastService(
+                service,
+                cast(GameOutcomeModel, predictions.models["m1"]),
+                args.forecast_schedule,
+            )
+
         with ReplayHTTPServer(
             (HOST, args.port),
             service,
             media,
             commentary,
+            predictions,
+            season_forecasts,
         ) as server:
             LOGGER.info(
                 "승인된 M4 로딩 완료: %s",
                 service.health(),
             )
 
-            for page in ("", "replay", "players", "settings"):
+            for page in ("", "replay", "players", "forecasts", "settings"):
                 LOGGER.info(
                     "웹 페이지: http://%s:%d/%s",
                     HOST,

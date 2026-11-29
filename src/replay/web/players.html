@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/broadcast.css" />
     <link rel="stylesheet" href="/preferences.css" />
     <link rel="stylesheet" href="/records.css" />
+    <script src="/predictions.js" defer></script>
     <script src="/records.js" defer></script>
   </head>
   <body>
@@ -23,6 +24,7 @@
           <a href="/">홈</a>
           <a href="/replay">경기 리플레이</a>
           <a href="/players" aria-current="page">선수 기록</a>
+          <a href="/forecasts">시즌 전망</a>
           <a href="/settings">설정</a>
         </nav>
       </div>
@@ -166,6 +168,38 @@
           ></svg>
 
           <p class="muted">미지원 기간은 연결하거나 0으로 보정하지 않습니다.</p>
+        </section>
+
+        <section class="panel">
+          <h2>선수 성적 예측과 실제</h2>
+          <form id="player-forecast-form" class="record-filters">
+            <label
+              >기준 월요일
+              <input
+                id="player-forecast-date"
+                type="date"
+                min="2026-01-05"
+                max="2026-11-23"
+                step="7"
+                required
+              />
+            </label>
+            <button type="submit">예측 비교</button>
+          </form>
+          <p id="player-forecast-status" class="muted" role="status"></p>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">기간</th>
+                  <th scope="col">지표</th>
+                  <th scope="col">예측</th>
+                  <th scope="col">실제</th>
+                </tr>
+              </thead>
+              <tbody id="player-forecast-rows"></tbody>
+            </table>
+          </div>
         </section>
 
         <section class="panel">
