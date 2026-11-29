@@ -7,7 +7,6 @@ import json
 import logging
 import math
 from pathlib import Path
-from queue import Empty, Queue
 import re
 from threading import BoundedSemaphore, Event, Lock, Thread
 import tomllib
@@ -217,10 +216,10 @@ class CommentaryRequest:
 class Preparation:
     """서버에만 보관되는 경기 중계 준비 작업."""
 
+    number: int
     state: str = "preparing"
     entries: dict[int, Row] = field(default_factory=dict)
     cancel: Event = field(default_factory=Event)
-    partial: bool = False
 
 
 def config_error() -> CommentaryError:
@@ -1381,12 +1380,12 @@ def explain_evidence(
     return output, result
 
 
-def important_boundaries(full: Row) -> list[int]:
-    """전체 기록은 서버 내부의 중계 준비 대상 결정에만 사용한다."""
+def important_boundaries(prefix: Row) -> list[int]:
+    """공개된 기록에서 주요 타석을 고른다."""
     numbers = []
     previous = None
 
-    for event in full["events"]:
+    for event in prefix["events"]:
         pre = event["pre"]
         post = event["post"]
 
@@ -1410,8 +1409,8 @@ def important_boundaries(full: Row) -> list[int]:
         )
 
         final = bool(
-            full["record_end"]
-            and event["pa_number"] == full["pa_number"]
+            prefix["record_end"]
+            and event["pa_number"] == prefix["pa_number"]
         )
 
         if started or scored or ended or final:
@@ -1497,14 +1496,13 @@ class CommentaryService:
         key = (request.game_id, request.preset, request.crew_id)
 
         if request.mode == "prepare":
-            self.prefix(request)
-            return self.prepare(key)
+            return self.prepare(key, request, self.prefix(request))
 
         if request.mode == "progress":
-            return self.progress(key)
+            return self.progress(key, request)
 
         if request.mode == "cancel":
-            return self.cancel(key)
+            return self.cancel(key, request)
 
         if request.mode == "cached":
             self.prefix(request)
@@ -1530,6 +1528,9 @@ class CommentaryService:
     ) -> Row:
         """선택, 실제 M4 재검산 및 설명의 순서를 유지한다."""
         prefix = self.prefix(request)
+
+        if cancellation and cancellation.is_set():
+            raise CommentaryError("cancelled", "AI 중계 준비가 취소되었습니다.", 409)
 
         plan, selection = select_plan(
             self.client,
@@ -1697,217 +1698,112 @@ class CommentaryService:
 
         return result
 
-    def prepare(self, key: tuple[str, str, str]) -> Row:
-        """한 경기의 준비 작업만 활성화하며 기존 준비본을 재사용한다."""
+    def prepare(
+        self, key: tuple[str, str, str], request: CommentaryRequest, prefix: Row,
+    ) -> Row:
+        """이미 도달한 현재 타석만 준비한다. 첫 타석 전에는 LLM을 호출하지 않는다."""
+        number = int(request.boundary.rsplit(":", 1)[1])
         with self.lock:
             existing = self.jobs.get(key)
+            if self.active == key and existing and existing.number > number:
+                existing.cancel.set()
 
-            if (
-                existing
-                and not existing.cancel.is_set()
-                and existing.state in {
-                    "preparing",
-                    "ready",
-                    "partial",
-                }
-            ):
+            if number not in important_boundaries(prefix):
+                return {"status": "ready"}
+
+            if existing and number in existing.entries:
                 self.jobs.move_to_end(key)
-                return {"status": existing.state}
+                result = existing.entries[number]
+                return {"status": "ready" if result["status"] == "ok" else "partial"}
 
             if self.active is not None:
+                active = self.jobs[self.active]
+                if self.active == key and active.number == number and not active.cancel.is_set():
+                    return {"status": "preparing"}
                 if self.active != key:
-                    self.jobs[self.active].cancel.set()
-
+                    active.cancel.set()
                 return {"status": "busy"}
 
-            job = Preparation()
+            entries = existing.entries if existing else {}
+            job = Preparation(number, entries=entries)
             self.jobs[key] = job
             self.jobs.move_to_end(key)
             self.active = key
-
             while len(self.jobs) > MAX_CACHED_GAMES:
                 self.jobs.popitem(last=False)
 
+        scene = CommentaryRequest(
+            game_id=request.game_id,
+            boundary=request.boundary,
+            preset=request.preset,
+            mode="auto",
+            question="",
+            crew=request.crew_id,
+        )
         Thread(
-            target=self._prepare_game,
-            args=(key, job),
+            target=self._prepare_scene,
+            args=(key, scene, job),
             daemon=True,
-            name="commentary-preparation",
+            name="commentary-scene",
         ).start()
-
         return {"status": "preparing"}
 
-    def progress(self, key: tuple[str, str, str]) -> Row:
-        """미래 장면의 내용이나 타석 수를 노출하지 않는다."""
+    def progress(self, key: tuple[str, str, str], request: CommentaryRequest) -> Row:
+        """요청한 타석의 준비 상태만 확인한다."""
+        number = int(request.boundary.rsplit(":", 1)[1])
         with self.lock:
             job = self.jobs.get(key)
+            return {"status": job.state if job and job.number == number else "not_prepared"}
 
-            return {
-                "status": job.state if job else "not_prepared",
-            }
-
-    def cancel(self, key: tuple[str, str, str]) -> Row:
-        """아직 시작하지 않은 공급자 요청을 취소하도록 표시한다."""
+    def cancel(self, key: tuple[str, str, str], request: CommentaryRequest) -> Row:
+        """경계가 일치할 때만 취소해 늦게 온 요청의 영향을 막는다."""
+        number = int(request.boundary.rsplit(":", 1)[1])
         with self.lock:
             job = self.jobs.get(key)
-
-            if job and job.state == "preparing":
+            if not job or job.number != number:
+                return {"status": "not_prepared"}
+            if job.state == "preparing":
                 job.cancel.set()
                 return {"status": "cancelling"}
+            return {"status": job.state}
 
-            return {
-                "status": job.state if job else "not_prepared",
-            }
-
-    def _prepare_game(
-        self,
-        key: tuple[str, str, str],
-        job: Preparation,
+    def _prepare_scene(
+        self, key: tuple[str, str, str], request: CommentaryRequest, job: Preparation,
     ) -> None:
-        game_id, preset, crew = key
-        workers: list[Thread] = []
-        tasks: Queue[int] = Queue()
-
-        def worker() -> None:
-            while not job.cancel.is_set():
-                try:
-                    number = tasks.get_nowait()
-                except Empty:
-                    return
-
-                acquired = False
-
-                try:
-                    while not job.cancel.is_set():
-                        if self.slots.acquire(timeout=0.2):
-                            acquired = True
-                            break
-
-                    if not acquired or job.cancel.is_set():
-                        return
-
-                    request = CommentaryRequest(
-                        game_id=game_id,
-                        boundary=f"{game_id}:{number}",
-                        preset=preset,
-                        mode="auto",
-                        question="",
-                        crew=crew,
-                    )
-
-                    result = self._generate(
-                        request,
-                        cancellation=job.cancel,
-                    )
-
-                    with self.lock:
-                        if not job.cancel.is_set():
-                            job.entries[number] = result
-
-                            if result["status"] in {
-                                "partial",
-                                "refused",
-                            }:
-                                job.partial = True
-
-                except (
-                    ReplayError,
-                    OSError,
-                    ValueError,
-                    TypeError,
-                    KeyError,
-                ) as error:
-                    if not job.cancel.is_set():
-                        with self.lock:
-                            job.partial = True
-
-                        LOGGER.warning(
-                            "사전 중계 장면 실패: game=%s pa=%d code=%s",
-                            game_id,
-                            number,
-                            getattr(error, "code", "processing_error"),
-                        )
-
-                finally:
-                    if acquired:
-                        self.slots.release()
-
-                    tasks.task_done()
-
+        """취소된 타석은 후속 공급자 호출과 결과 저장을 중단한다."""
+        acquired = False
+        status = "failed"
         try:
-            # 전체 자료는 서버 내부에서 사전 중계 대상만 결정한다.
-            # 각 worker의 LLM에는 해당 장면의 prefix만 전달한다.
-            full = self.replay.replay(
-                game_id,
-                f"{game_id}:0",
-                "full",
-            )
+            while not job.cancel.is_set():
+                if self.slots.acquire(timeout=0.2):
+                    acquired = True
+                    break
+            if not acquired or job.cancel.is_set():
+                return
 
-            numbers = important_boundaries(full)
-
-            if len(numbers) > MAX_PREPARED_SCENES:
-                job.partial = True
-
-            for number in numbers[:MAX_PREPARED_SCENES]:
-                tasks.put(number)
-
-            for _ in range(MAX_CONCURRENT_REQUESTS):
-                thread = Thread(
-                    target=worker,
-                    daemon=True,
-                    name="commentary-scene",
+            result = self._generate(request, cancellation=job.cancel)
+            with self.lock:
+                if not job.cancel.is_set():
+                    job.entries[job.number] = result
+                    if len(job.entries) > MAX_PREPARED_SCENES:
+                        del job.entries[next(iter(job.entries))]
+                    status = "ready" if result["status"] == "ok" else "partial"
+        except (ReplayError, OSError, ValueError, TypeError, KeyError) as error:
+            if not job.cancel.is_set():
+                LOGGER.warning(
+                    "중계 장면 준비 실패: game=%s pa=%d code=%s",
+                    request.game_id, job.number, getattr(error, "code", "processing_error"),
                 )
-
-                workers.append(thread)
-                thread.start()
-
-            for thread in workers:
-                thread.join()
-
-            with self.lock:
-                if job.cancel.is_set():
-                    job.state = "cancelled"
-                    job.entries.clear()
-                elif job.partial:
-                    job.state = "partial"
-                else:
-                    job.state = "ready"
-
-        except (
-            ReplayError,
-            OSError,
-            ValueError,
-            TypeError,
-            KeyError,
-        ):
-            job.cancel.set()
-
-            for thread in workers:
-                thread.join()
-
-            with self.lock:
-                job.state = "failed"
-                job.entries.clear()
-
-            LOGGER.error(
-                "경기 사전 중계 준비 실패: game=%s",
-                game_id,
-            )
-
         finally:
+            if acquired:
+                self.slots.release()
             with self.lock:
+                job.state = "cancelled" if job.cancel.is_set() else status
                 if self.active == key:
                     self.active = None
 
-            LOGGER.info(
-                "경기 사전 중계 처리 종료: game=%s preset=%s status=%s",
-                game_id,
-                preset,
-                job.state,
-            )
-
     def cached(self, request: CommentaryRequest) -> Row:
-        """현재 재생 위치 이전에 준비된 최근 중계만 공개한다."""
+        """요청한 타석의 중계만 반환한다."""
         key = (request.game_id, request.preset, request.crew_id)
         number = int(request.boundary.rsplit(":", 1)[1])
 
@@ -1917,21 +1813,9 @@ class CommentaryService:
 
             status = job.state if job else "not_prepared"
 
-            if (
-                job
-                and not job.cancel.is_set()
-                and job.state in {"ready", "partial"}
-            ):
+            if job and number in job.entries:
                 self.jobs.move_to_end(key)
-
-                visible = [
-                    position
-                    for position in job.entries
-                    if position <= number
-                ]
-
-                if visible:
-                    result = job.entries[max(visible)]
+                result = job.entries[number]
 
         return {
             "schema": "ai-commentary-cache-v1",

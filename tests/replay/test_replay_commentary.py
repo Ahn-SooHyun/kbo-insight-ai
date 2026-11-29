@@ -229,10 +229,10 @@ class CommentaryTest(unittest.TestCase):
         timeout: float = 8,
     ) -> str:
         deadline = monotonic() + timeout
-        key = (GAME_ID, "broadcast", "sbs")
+        request = request_body(number=1, mode="progress")
 
         while monotonic() < deadline:
-            status = service.progress(key)["status"]
+            status = service.generate(request)["status"]
 
             if status in {
                 "ready",
@@ -244,7 +244,7 @@ class CommentaryTest(unittest.TestCase):
 
             sleep(0.02)
 
-        service.cancel(key)
+        service.generate(request_body(number=1, mode="cancel"))
 
         self.fail("사전 중계 준비 테스트 시간 초과")
 
@@ -932,99 +932,49 @@ class CommentaryTest(unittest.TestCase):
             boundaries,
         )
 
-    def test_preparation_cache_has_no_future_response(self) -> None:
+    def test_preparation_sends_only_the_reached_scene(self) -> None:
         client = FakeChatClient()
         service = self.service(client)
-
-        result = service.generate(
-            request_body(
-                number=0,
-                mode="prepare",
+        with patch.object(self.replay, "replay", wraps=self.replay.replay) as replay:
+            self.assertEqual(
+                service.generate(request_body(number=0, mode="prepare")),
+                {"status": "ready"},
             )
-        )
-
-        self.assertEqual(
-            result,
-            {"status": "preparing"},
-        )
-
-        status = self.wait_for_preparation(service)
-
-        self.assertIn(status, {"ready", "partial"})
-
-        initial = service.generate(
-            request_body(number=0, mode="cached")
-        )
-
-        self.assertIsNone(initial["result"])
-
-        cached = service.generate(
-            request_body(number=1, mode="cached")
-        )
-
-        self.assertIsNotNone(cached["result"])
-
-        self.assertEqual(
-            cached["result"]["boundary"],
-            f"{GAME_ID}:1",
-        )
+            self.assertEqual(client.calls, [])
+            self.assertEqual(
+                service.generate(request_body(number=1, mode="prepare")),
+                {"status": "preparing"},
+            )
+            self.assertIn(self.wait_for_preparation(service), {"ready", "partial"})
+            self.assertTrue(client.calls)
+            self.assertNotIn("full", [call.args[2] for call in replay.call_args_list if len(call.args) > 2])
 
         for call in client.calls:
             context = call["context"]
-
-            number = int(
-                context["current_boundary"].rsplit(":", 1)[1]
-            )
-
+            self.assertEqual(context["current_boundary"], f"{GAME_ID}:1")
             for candidate in context.get("candidates", []):
-                self.assertLessEqual(
-                    candidate["pa_number"],
-                    number,
-                )
-
+                self.assertLessEqual(candidate["pa_number"], 1)
             for evidence in context.get("verified_evidence", []):
-                self.assertLessEqual(
-                    evidence["pa_number"],
-                    number,
-                )
+                self.assertLessEqual(evidence["pa_number"], 1)
+
+        cached = service.generate(request_body(number=1, mode="cached"))
+        self.assertEqual(cached["result"]["boundary"], f"{GAME_ID}:1")
+        self.assertIsNone(service.generate(request_body(number=0, mode="cached"))["result"])
+        self.assertIsNone(service.generate(request_body(number=4, mode="cached"))["result"])
 
     def test_cache_reuse_without_external_calls(self) -> None:
         client = FakeChatClient()
         service = self.service(client)
-
-        service.generate(
-            request_body(
-                number=0,
-                mode="prepare",
-            )
-        )
-
-        status = self.wait_for_preparation(service)
-
-        self.assertIn(status, {"ready", "partial"})
-
+        service.generate(request_body(number=1, mode="prepare"))
+        self.assertIn(self.wait_for_preparation(service), {"ready", "partial"})
         calls = len(client.calls)
 
         for number in (0, 1, 4, 1, 0):
-            service.generate(
-                request_body(
-                    number=number,
-                    mode="cached",
-                )
-            )
-
-        reused = service.generate(
-            request_body(
-                number=0,
-                mode="prepare",
-            )
-        )
-
+            service.generate(request_body(number=number, mode="cached"))
         self.assertIn(
-            reused["status"],
+            service.generate(request_body(number=1, mode="prepare"))["status"],
             {"ready", "partial"},
         )
-
         self.assertEqual(len(client.calls), calls)
 
     def test_preparation_cancellation(self) -> None:
@@ -1066,7 +1016,7 @@ class CommentaryTest(unittest.TestCase):
             try:
                 service.generate(
                     request_body(
-                        number=0,
+                        number=1,
                         mode="prepare",
                     )
                 )
@@ -1075,16 +1025,10 @@ class CommentaryTest(unittest.TestCase):
                     started.wait(timeout=5)
                 )
 
-                result = service.generate(
-                    request_body(
-                        number=0,
-                        mode="cancel",
-                    )
-                )
-
+                # 낮은 경계로 다시 준비하면 진행 중인 높은 경계를 취소한다.
                 self.assertEqual(
-                    result["status"],
-                    "cancelling",
+                    service.generate(request_body(number=0, mode="prepare")),
+                    {"status": "ready"},
                 )
 
             finally:
@@ -1093,6 +1037,7 @@ class CommentaryTest(unittest.TestCase):
             status = self.wait_for_preparation(service)
 
         self.assertEqual(status, "cancelled")
+        self.assertEqual(len(client.calls), 1)
 
         cached = service.generate(
             request_body(

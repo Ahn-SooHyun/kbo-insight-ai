@@ -988,7 +988,8 @@
       const enabled = configured && active && ui.preset.value !== "off";
 
       ui.prepare.disabled = !enabled || Boolean(session?.running);
-      playbackPreparation.hidden = !mustWaitForPreparation();
+      playbackPreparation.hidden =
+        !mustWaitForPreparation() && !session?.running;
       skip.disabled = Boolean(state.request);
       $("playback-preparation-status").textContent = checked
         ? "AI 중계를 준비하고 있습니다."
@@ -1000,11 +1001,7 @@
     }
 
     function mustWaitForPreparation() {
-      return Boolean(
-        session &&
-        session.status !== "skipped" &&
-        (!checked || (configured && session.running)),
-      );
+      return Boolean(session && session.status !== "skipped" && !checked);
     }
 
     function resumeAfterPreparation() {
@@ -1042,9 +1039,9 @@
       const status = session?.status;
 
       const messages = {
-        preparing: "경기 시작 전 AI 중계 대본을 준비하고 있습니다.",
+        preparing: "현재 타석의 AI 중계를 준비하고 있습니다.",
         busy: "이전 중계 준비를 정리하고 있습니다.",
-        ready: "중계 준비 완료 · 설정한 배속으로 재생합니다.",
+        ready: "현재 위치까지 중계 확인 완료",
         partial: "중계 일부 준비 완료 · 미지원 장면은 기록으로 표시합니다.",
         failed:
           "중계 준비 실패 · 경기 재생과 질문은 별도로 이용할 수 있습니다.",
@@ -1137,6 +1134,7 @@
           updateButtons();
 
           resumeAfterPreparation();
+          synchronize();
         }
       }
     }
@@ -1229,7 +1227,24 @@
       const key = gameKey(target);
 
       if (session?.key === key) {
-        return;
+        if (
+          session.status === "skipped" ||
+          session.target.boundary === target.boundary
+        ) {
+          return;
+        }
+        const rewind =
+          boundaryNumber(target.boundary) <
+          boundaryNumber(session.target.boundary);
+        if (!rewind) {
+          if (!session.running) {
+            session.target = target;
+            if (configured) {
+              void prepareSession(session);
+            }
+          }
+          return;
+        }
       }
 
       cancelSession();
@@ -1323,6 +1338,7 @@
       if (resume) {
         stopPlayback();
       }
+      session.target = currentTarget();
       void prepareSession(session);
       if (resume) {
         requestPlayback();
@@ -1331,7 +1347,7 @@
 
     skip.addEventListener("click", () => {
       const target = currentTarget();
-      if (!target || !mustWaitForPreparation()) {
+      if (!target || (!mustWaitForPreparation() && !session?.running)) {
         return;
       }
 
