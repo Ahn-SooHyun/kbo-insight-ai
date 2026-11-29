@@ -286,7 +286,7 @@
     let loadingRecord = false;
     let resumeRequest = false;
 
-    const resetForecast = window.KboPredictions.connectPlayer(() =>
+    const playerForecast = window.KboPredictions.connectPlayer(() =>
       detail
         ? {
             team: teamId,
@@ -318,7 +318,7 @@
     }
 
     function clearDetail() {
-      resetForecast();
+      playerForecast.reset();
       detail = null;
 
       $("player-detail").hidden = true;
@@ -737,6 +737,7 @@
 
     function renderDetail(data) {
       detail = data;
+      void playerForecast.refresh();
 
       const team = TEAMS.find((item) => item[0] === teamId);
 

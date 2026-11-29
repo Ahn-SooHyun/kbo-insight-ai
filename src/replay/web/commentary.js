@@ -2,32 +2,13 @@
 
 (() => {
   const PRESETS = Object.freeze({
-    off: {
-      name: "AI 중계 사용 안 함",
-      caster: "",
-      analyst: "",
-      description: "기존 경기 기록과 M4 분석만 이용합니다.",
-    },
-    broadcast: {
-      name: "현장감·전술형",
-      caster: "강현",
-      analyst: "윤서",
-      description: "생동감 있는 현장 중계와 경기 상황·전술 분석",
-    },
-    data: {
-      name: "데이터·선수 관점형",
-      caster: "서진",
-      analyst: "민재",
-      description: "선수 기록과 M4 승리 확률 중심의 데이터 분석",
-    },
+    off: "AI 중계 끔",
+    broadcast: "현장감·전술형",
+    data: "데이터·선수 관점형",
   });
-
-  const LEGACY_PRESETS = Object.freeze({
-    off: "off",
-    broadcast: "broadcast",
-    expert: "broadcast",
-    data: "data",
-    beginner: "data",
+  const CREWS = Object.freeze({
+    sbs: { name: "정우영 · 이순철", caster: "정우영", analyst: "이순철" },
+    player: { name: "김민우 · 이대형", caster: "김민우", analyst: "이대형" },
   });
 
   const POLL_INTERVAL_MS = 1000;
@@ -63,7 +44,7 @@
 
   function savedPreset() {
     const value = window.KboPreferences?.get()?.commentary;
-    return LEGACY_PRESETS[value] ?? "off";
+    return Object.hasOwn(PRESETS, value) ? value : "off";
   }
 
   function loadStyles() {
@@ -117,90 +98,9 @@
     );
   }
 
-  /* 설정 페이지의 가상 중계진 선택 */
-
-  function initializeSettings() {
-    const form = $("preferences-form");
-
-    if (!form) {
-      return;
-    }
-
-    const first = form.querySelector('input[name="commentary"]');
-    const section = first?.closest("section");
-
-    if (!section) {
-      return;
-    }
-
-    section.classList.add("ai-crew-settings");
-
-    const heading = section.querySelector("h2");
-    const description = section.querySelector(".preference-heading .muted");
-
-    if (heading) {
-      heading.textContent = "AI 중계진 선택";
-    }
-
-    if (description) {
-      description.textContent =
-        "경기 중계를 담당할 가상 캐스터와 해설위원을 선택하세요.";
-    }
-
-    const selected = savedPreset();
-
-    for (const input of section.querySelectorAll('input[name="commentary"]')) {
-      const label = input.closest("label");
-
-      if (!label) {
-        continue;
-      }
-
-      // 과거 설정값은 읽을 수 있게 유지하되
-      // 실제 화면에는 두 중계진과 끄기 옵션만 표시한다.
-      if (!Object.hasOwn(PRESETS, input.value)) {
-        label.hidden = true;
-        continue;
-      }
-
-      label.classList.add("ai-crew-option");
-
-      const preset = PRESETS[input.value];
-      const title = label.querySelector("strong");
-      const note = label.querySelector(".muted");
-
-      input.checked = input.value === selected;
-
-      if (title) {
-        title.textContent = preset.name;
-      }
-
-      if (note) {
-        note.textContent = preset.description;
-      }
-
-      if (input.value !== "off") {
-        const members = node("div", "", "ai-crew-members");
-
-        const caster = node("span");
-        caster.append(node("b", preset.caster), node("small", "캐스터"));
-
-        const analyst = node("span");
-        analyst.append(node("b", preset.analyst), node("small", "해설위원"));
-
-        members.append(caster, analyst);
-        label.append(members);
-      }
-    }
-
-    const notice = section.querySelector(".preference-note");
-
-    if (notice) {
-      notice.textContent =
-        "중계진은 가상 인물입니다. 선택한 설정을 저장하면 " +
-        "다음 경기부터 해당 중계진을 기본으로 사용합니다. " +
-        "AI 중계는 OpenRouter 연결이 필요합니다.";
-    }
+  function savedCrew() {
+    const value = window.KboPreferences?.get()?.commentaryCrew;
+    return Object.hasOwn(CREWS, value) ? value : "sbs";
   }
 
   /* 이닝별 점수판 */
@@ -220,7 +120,10 @@
     const head = node("thead");
     const body = node("tbody");
 
-    table.setAttribute("aria-label", "현재 재생 위치의 이닝별 득점");
+    table.setAttribute(
+      "aria-label",
+      "이닝별 실제 득점과 M4 반이닝 시작 기대득점",
+    );
 
     table.append(head, body);
 
@@ -230,7 +133,7 @@
 
     const legend = node(
       "p",
-      "* 진행 중 · — 미진행 · X 공격 생략 · ? 기록 미확인",
+      "M4는 각 반이닝 첫 타석 직전 상태의 기대득점입니다. * 진행 중 · — 미지원·미진행 · X 공격 생략 · ? 기록 미확인",
       "ai-linescore-legend",
     );
 
@@ -380,7 +283,7 @@
       const name =
         data?.game[`${side}_team`] ?? (side === "away" ? "원정" : "홈");
 
-      const title = node("th", name);
+      const title = node("th", `${name} 실제`);
       title.scope = "row";
 
       row.append(title);
@@ -415,7 +318,24 @@
         ),
       );
 
-      rows.push(row);
+      const forecast = node("tr", "", "ml-inning-row");
+      const modelTitle = node("th", `${name} M4`);
+      modelTitle.scope = "row";
+      forecast.append(modelTitle);
+      for (let inning = 1; inning <= inningCount; inning += 1) {
+        const start = data?.innings.find((item) => item.inning === inning);
+        const value = start?.[`${side}_start_expected_runs`];
+        forecast.append(
+          node(
+            "td",
+            start?.[`${side}_status`] === "omitted"
+              ? "X"
+              : (window.KboPredictions?.expectedRuns(value) ?? "—"),
+          ),
+        );
+      }
+      forecast.append(node("td", "—", "ai-inning-total"));
+      rows.push(forecast, row);
     }
 
     scoreboard.body.replaceChildren(...rows);
@@ -448,7 +368,7 @@
     };
   }
 
-  function buildPanel(workspace, replayPanel) {
+  function buildPanel(replayPanel) {
     const panel = node("section", "", "panel ai-broadcast-panel");
 
     panel.id = "ai-commentary-panel";
@@ -456,25 +376,33 @@
     const header = node("div", "", "ai-broadcast-header");
 
     const heading = node("div");
-    heading.append(
-      node("span", "AI BROADCAST", "ai-eyebrow"),
-      node("h2", "AI 중계석"),
-    );
+    heading.append(node("h2", "AI 중계석"));
 
     const preset = node("select");
     preset.id = "ai-commentary-preset";
 
-    preset.setAttribute("aria-label", "AI 중계진 선택");
+    preset.setAttribute("aria-label", "AI 해설 스타일 선택");
 
-    for (const [value, crew] of Object.entries(PRESETS)) {
-      const option = node("option", crew.name);
+    for (const [value, label] of Object.entries(PRESETS)) {
+      const option = node("option", label);
       option.value = value;
       preset.append(option);
     }
 
     preset.value = savedPreset();
 
-    header.append(heading, preset);
+    const crew = node("select");
+    crew.id = "ai-commentary-crew";
+    crew.setAttribute("aria-label", "AI 중계진 선택");
+    for (const [value, members] of Object.entries(CREWS)) {
+      const option = node("option", members.name);
+      option.value = value;
+      crew.append(option);
+    }
+    crew.value = savedCrew();
+    const choices = node("div", "", "ai-commentary-choices");
+    choices.append(crew, preset);
+    header.append(heading);
 
     const status = node("div", "AI 연결 확인 중", "ai-preparation-status");
 
@@ -510,11 +438,13 @@
 
     lineup.append(node("summary", "현재까지 관측된 선수"), lineupText);
 
+    const tools = node("details", "", "ai-broadcast-tools");
+    tools.append(node("summary", "AI 질문 · 중계 설정과 검산 근거"));
     const form = node("form", "", "ai-question-panel");
 
     const question = node("textarea");
     question.id = "ai-question";
-    question.rows = 3;
+    question.rows = 2;
     question.maxLength = MAX_QUESTION_LENGTH;
     question.required = true;
     question.placeholder =
@@ -541,25 +471,48 @@
 
     const answer = node("div", "", "ai-question-answer");
 
-    form.append(questionLabel, question, formActions, questionStatus, answer);
-
-    panel.append(
-      header,
-      status,
-      controls,
-      scene,
-      source,
-      roles,
-      evidenceDetails,
-      lineup,
-      form,
+    const samples = node("div", "", "ai-question-samples");
+    for (const [label, prompt] of [
+      [
+        "방금 타석",
+        "방금 타석에서 공격팀의 승리 확률이 바뀐 방향과 실제 상황을 설명해 줘.",
+      ],
+      [
+        "현재까지 주요 장면",
+        "현재까지 승리 확률 변화가 큰 타석을 골라 점수·주자·아웃과 함께 설명해 줘.",
+      ],
+    ]) {
+      const button = action(label);
+      button.addEventListener("click", () => {
+        if (!question.disabled) {
+          question.value = prompt;
+          question.focus();
+        }
+      });
+      samples.append(button);
+    }
+    form.append(
+      questionLabel,
+      samples,
+      question,
+      formActions,
+      questionStatus,
+      answer,
     );
 
-    workspace.insertBefore(panel, replayPanel);
+    tools.append(choices, controls, form, evidenceDetails, lineup);
+    panel.append(header, status, scene, source, roles, tools);
+    const transport = replayPanel.querySelector(".broadcast-controls");
+    if (transport) {
+      transport.after(panel);
+    } else {
+      replayPanel.append(panel);
+    }
 
     return {
       panel,
       preset,
+      crew,
       status,
       prepare,
       skip,
@@ -579,7 +532,7 @@
   }
 
   function renderCrew(ui) {
-    const crew = PRESETS[ui.preset.value];
+    const crew = CREWS[ui.crew.value];
 
     ui.caster.name.textContent = crew.caster || "—";
     ui.analyst.name.textContent = crew.analyst || "—";
@@ -779,18 +732,49 @@
     }
   }
 
-  function renderCommentary(ui, result) {
-    if (!result) {
+  function renderRecordedScene(ui) {
+    const current = state.replay?.current;
+    if (!current || ui.preset.value === "off") {
       clearCommentary(ui, state.replay?.pa_number === 0);
       return;
     }
 
-    const current = result.boundary === state.replay?.boundary;
+    const recorded = current.event
+      ? eventLabel(current.event)
+      : "타석 결과 미확인";
+    const stateText = current.post
+      ? stateLabel(current.post)
+      : "타석 뒤 상황 미확인";
+    const half = current.half === "top" ? "초" : "말";
+    ui.source.textContent = "현재 장면 · 관측 기록 요약";
+    renderRole(
+      ui.caster,
+      `${current.inning}회 ${half}, ${playerName(current.batter)}의 타석. ${recorded}입니다.`,
+      "record",
+    );
+    const change = current.m4?.prediction?.wpa;
+    const update = Number.isFinite(change)
+      ? ` · 공격팀 승리 확률 변화 ${pp(change * 100)}`
+      : "";
+    renderRole(ui.analyst, stateText + update, "record");
+    ui.evidence.replaceChildren();
+    ui.evidenceDetails.open = false;
+  }
+
+  function renderCommentary(ui, result) {
+    if (
+      !result ||
+      result.boundary !== state.replay?.boundary ||
+      !result.caster
+    ) {
+      renderRecordedScene(ui);
+      return;
+    }
 
     ui.source.textContent =
-      `${current ? "현재 장면" : "최근 중계"}` +
+      "현재 장면" +
       ` · ${boundaryNumber(result.boundary)}번 타석` +
-      ` · ${result.status === "ok" ? "AI 중계" : "일부 미지원"}`;
+      ` · ${result.status === "ok" ? "AI 중계" : "AI·기록 보완"}`;
 
     renderRole(
       ui.caster,
@@ -824,7 +808,7 @@
       return;
     }
 
-    const crew = PRESETS[result.preset];
+    const crew = result.crew ?? CREWS[ui.crew.value];
 
     for (const [role, name, label] of [
       ["caster", crew.caster, "캐스터"],
@@ -898,6 +882,7 @@
         game_id: target.gameId,
         boundary: target.boundary,
         preset: target.preset,
+        crew: target.crew,
         mode,
         question,
       }),
@@ -927,7 +912,10 @@
     }
 
     const scoreboard = createScoreboard();
-    const ui = buildPanel(workspace, replayPanel);
+    document.addEventListener("kbo-score-format", () =>
+      renderScoreboardTable(scoreboard, state.replay),
+    );
+    const ui = buildPanel(replayPanel);
 
     let configured = false;
     let checked = false;
@@ -939,6 +927,7 @@
     let lastCacheKey = "";
     let lastQuestionKey = "";
     let lastScoreKey = "";
+    let resumeAfterChange = false;
 
     function currentTarget() {
       if (!state.replay) {
@@ -950,12 +939,18 @@
         boundary: state.replay.boundary,
         generation: state.generation,
         preset: ui.preset.value,
+        crew: ui.crew.value,
       };
     }
 
     function gameKey(target) {
       return target
-        ? JSON.stringify([target.generation, target.gameId, target.preset])
+        ? JSON.stringify([
+            target.generation,
+            target.gameId,
+            target.preset,
+            target.crew,
+          ])
         : "";
     }
 
@@ -1201,6 +1196,7 @@
           payload.schema !== "ai-commentary-cache-v1" ||
           payload.game_id !== target.gameId ||
           payload.preset !== target.preset ||
+          payload.crew_id !== target.crew ||
           payload.requested_boundary !== target.boundary
         ) {
           throw new Error("중계 캐시 응답 식별자 불일치");
@@ -1212,6 +1208,7 @@
           result &&
           (result.game_id !== target.gameId ||
             result.preset !== target.preset ||
+            result.crew?.id !== target.crew ||
             boundaryNumber(result.boundary) > boundaryNumber(target.boundary))
         ) {
           throw new Error("중계 캐시 재생 경계 불일치");
@@ -1220,8 +1217,7 @@
         renderCommentary(ui, result);
       } catch (error) {
         if (current()) {
-          clearCommentary(ui);
-          ui.source.textContent = `중계 조회 실패: ${error.message}`;
+          renderRecordedScene(ui);
         }
       } finally {
         if (cacheRequest === request) {
@@ -1254,7 +1250,8 @@
         return;
       }
 
-      const resume = state.playing;
+      const resume = state.playing || resumeAfterChange;
+      resumeAfterChange = false;
 
       session = {
         key,
@@ -1295,7 +1292,7 @@
 
         // 이전 위치로 돌아간 경우 미래 중계가 화면에 남지
         // 않도록 캐시 응답 도착 전에도 기존 문장을 지운다.
-        clearCommentary(ui, data?.pa_number === 0);
+        renderRecordedScene(ui);
       }
 
       initializeSession(target);
@@ -1315,11 +1312,12 @@
       }
     }
 
-    ui.preset.addEventListener("change", () => {
+    function changeCommentary() {
       localOverride = true;
 
       const resume = Boolean(state.playing || session?.resume);
 
+      resumeAfterChange = ui.preset.value !== "off" && resume;
       cancelSession();
       synchronize();
 
@@ -1331,7 +1329,10 @@
       ) {
         startPlayback();
       }
-    });
+    }
+
+    ui.preset.addEventListener("change", changeCommentary);
+    ui.crew.addEventListener("change", changeCommentary);
 
     ui.prepare.addEventListener("click", () => {
       if (session && configured) {
@@ -1432,6 +1433,7 @@
           result.game_id !== target.gameId ||
           result.boundary !== target.boundary ||
           result.preset !== target.preset ||
+          result.crew?.id !== target.crew ||
           result.mode !== "question" ||
           !["ok", "partial", "refused", "unsupported"].includes(result.status)
         ) {
@@ -1486,8 +1488,12 @@
     });
 
     window.addEventListener("focus", () => {
-      if (!localOverride && ui.preset.value !== savedPreset()) {
+      if (
+        !localOverride &&
+        (ui.preset.value !== savedPreset() || ui.crew.value !== savedCrew())
+      ) {
         ui.preset.value = savedPreset();
+        ui.crew.value = savedCrew();
         synchronize();
       }
     });
@@ -1553,13 +1559,7 @@
     loadStyles();
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    if (location.pathname === "/settings") {
-      initializeSettings();
-    }
-
-    if (location.pathname === "/replay") {
-      initializeReplay();
-    }
-  });
+  if (location.pathname === "/replay") {
+    document.addEventListener("DOMContentLoaded", initializeReplay);
+  }
 })();

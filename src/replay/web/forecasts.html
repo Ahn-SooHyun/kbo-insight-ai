@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>KBO Insight AI | 2026 시즌 전망</title>
+    <title>2026 시즌 전망 | KBO Insight AI</title>
     <script src="/preferences.js"></script>
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/site.css" />
     <link rel="stylesheet" href="/preferences.css" />
-    <link rel="stylesheet" href="/records.css" />
+    <link rel="stylesheet" href="/analytics.css" />
     <script src="/forecasts.js" defer></script>
   </head>
   <body>
@@ -18,25 +18,42 @@
           ><span class="brand-symbol">K</span>KBO Insight AI</a
         >
         <nav class="site-nav" aria-label="메인 메뉴">
-          <a href="/">홈</a>
-          <a href="/replay">경기 리플레이</a>
-          <a href="/players">선수 기록</a>
-          <a href="/forecasts" aria-current="page">시즌 전망</a>
-          <a href="/settings">설정</a>
+          <a href="/">홈</a><a href="/replay">경기 리플레이</a
+          ><a href="/players">선수 기록</a>
+          <a href="/forecasts" aria-current="page">시즌 전망</a
+          ><a href="/team-strength">팀 전력 분석</a>
+          <a href="/models">모델 성능·설명</a><a href="/settings">설정</a>
         </nav>
       </div>
     </header>
-    <main class="shell">
-      <section class="page-heading">
-        <div>
-          <h1>2026 시즌 전망</h1>
-          <p class="muted">
-            정규시즌 잔여 경기와 한국시리즈를 같은 반복에서 계산합니다.
-          </p>
+    <main class="shell analytics-page">
+      <header class="analytics-heading">
+        <p>2026 KBO</p>
+        <h1>시즌 전망</h1>
+        <p>
+          한 번의 계산으로 정규시즌 순위와 한국시리즈 우승 전망을 확인합니다.
+        </p>
+      </header>
+
+      <nav class="analytics-tabs" aria-label="전망 종류">
+        <a href="#regular-season" id="regular-view">정규시즌 전망</a>
+        <a href="#postseason" id="postseason-view">포스트시즌 전망</a>
+      </nav>
+
+      <section
+        class="panel analytics-controls"
+        aria-labelledby="season-controls-title"
+      >
+        <h2 id="season-controls-title">기준일과 일정 출처</h2>
+        <div class="date-shortcuts" aria-label="자주 쓰는 기준일">
+          <button type="button" data-cutoff="2026-03-28">개막일</button>
+          <button type="button" data-cutoff="2026-07-16">후반기 시작</button>
+          <button type="button" data-cutoff="2026-09-01">9월 1일</button>
+          <button type="button" data-cutoff="2026-10-14">
+            포스트시즌 개막일
+          </button>
         </div>
-      </section>
-      <section class="panel">
-        <form class="record-filters" id="season-forecast-form">
+        <form id="season-forecast-form" class="analytics-form">
           <label
             >기준일 (KST)
             <input
@@ -48,58 +65,49 @@
               required
             />
           </label>
-          <label>
-            <input id="season-forecast-retrospective" type="checkbox" />
-            사후 확정 일정으로 가정
+          <label
+            >잔여 일정 자료
+            <select id="season-forecast-retrospective">
+              <option value="no">기준일 이전 공개 일정</option>
+              <option value="yes">사후 확정 일정 가정</option>
+            </select>
           </label>
-          <button id="season-forecast-submit" type="submit">전망 계산</button>
+          <button
+            id="season-forecast-submit"
+            class="analytics-primary"
+            type="submit"
+          >
+            전망 계산
+          </button>
         </form>
-        <p class="muted">
-          승인 공개 일정 파일을 지정한 경우 기준일 이전 공개 여부를 확인합니다.
-          사후 일정 모드는 경기 식별 정보와 편성만 가정합니다.
+        <p class="muted" id="season-forecast-hint">
+          기준일 전 완료 경기만 실제 결과로 고정합니다.
         </p>
-        <p id="season-forecast-status" role="status"></p>
+        <p id="season-forecast-status" role="status" aria-live="polite"></p>
       </section>
-      <section class="panel" id="season-forecast-results" hidden>
-        <h2>정규시즌 순위·한국시리즈 우승</h2>
-        <p id="season-schedule-summary" class="muted"></p>
-        <p class="muted">
-          확률 뒤 괄호는 해당 팀의 유효 반복 수입니다. 미결정 반복과 미확보
-          일정은 별도로 표시합니다.
-        </p>
-        <div class="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">팀</th>
-                <th scope="col">기대 승수</th>
-                <th scope="col">기대 순위</th>
-                <th scope="col">정규시즌 1위</th>
-                <th scope="col">포스트시즌 진출</th>
-                <th scope="col">한국시리즈 우승</th>
-              </tr>
-            </thead>
-            <tbody id="season-forecast-rows"></tbody>
-          </table>
+
+      <section
+        class="panel analytics-results"
+        id="season-forecast-results"
+        hidden
+      >
+        <div class="analytics-results-heading">
+          <div>
+            <h2 id="season-results-title"></h2>
+            <p id="season-schedule-summary" class="muted"></p>
+          </div>
+          <p id="season-run-summary" class="analytics-pill"></p>
         </div>
-      </section>
-      <section class="panel" id="team-strength" hidden>
-        <h2>기준일 이전 팀 전력</h2>
-        <p class="muted">관측 정규시즌 성적과 최근 28일 성적입니다.</p>
-        <div class="table-scroll">
+        <div id="season-overview" class="season-overview"></div>
+        <section class="podium-wrap" aria-labelledby="season-podium-title">
+          <h3 id="season-podium-title"></h3>
+          <div id="season-podium" class="season-podium"></div>
+        </section>
+        <p class="muted">괄호는 결과가 결정된 유효 반복 수입니다.</p>
+        <div class="table-scroll analytics-table">
           <table>
-            <thead>
-              <tr>
-                <th scope="col">팀</th>
-                <th scope="col">승–패–무</th>
-                <th scope="col">승률</th>
-                <th scope="col">경기당 득점</th>
-                <th scope="col">경기당 실점</th>
-                <th scope="col">최근 승–패–무</th>
-                <th scope="col">최근 승률</th>
-              </tr>
-            </thead>
-            <tbody id="team-strength-rows"></tbody>
+            <thead id="season-forecast-columns"></thead>
+            <tbody id="season-forecast-rows"></tbody>
           </table>
         </div>
       </section>

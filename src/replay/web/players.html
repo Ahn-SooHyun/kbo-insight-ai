@@ -171,20 +171,18 @@
         </section>
 
         <section class="panel">
-          <h2>선수 성적 예측과 실제</h2>
-          <form id="player-forecast-form" class="record-filters">
+          <h2>M3 · 선수 성적 예측과 실제</h2>
+          <form id="player-forecast-form" class="player-forecast-controls">
             <label
               >기준 월요일
-              <input
-                id="player-forecast-date"
-                type="date"
-                min="2026-01-05"
-                max="2026-11-23"
-                step="7"
-                required
-              />
+              <select id="player-forecast-date" disabled required></select>
             </label>
-            <button type="submit">예측 비교</button>
+            <button type="button" id="player-forecast-recommended" disabled>
+              비교 가능한 주 선택
+            </button>
+            <button type="submit" id="player-forecast-submit" disabled>
+              예측 비교
+            </button>
           </form>
           <p id="player-forecast-status" class="muted" role="status"></p>
           <div class="table-scroll">
@@ -194,7 +192,7 @@
                   <th scope="col">기간</th>
                   <th scope="col">지표</th>
                   <th scope="col">예측</th>
-                  <th scope="col">실제</th>
+                  <th scope="col">관측 기록</th>
                 </tr>
               </thead>
               <tbody id="player-forecast-rows"></tbody>

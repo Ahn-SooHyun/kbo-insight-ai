@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>모델 성능·설명 | KBO Insight AI</title>
+    <script src="/preferences.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <link rel="stylesheet" href="/preferences.css" />
+    <link rel="stylesheet" href="/analytics.css" />
+    <script src="/forecasts.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header portal-header">
+      <div class="shell header-content">
+        <a class="brand" href="/"
+          ><span class="brand-symbol">K</span>KBO Insight AI</a
+        >
+        <nav class="site-nav" aria-label="메인 메뉴">
+          <a href="/">홈</a><a href="/replay">경기 리플레이</a
+          ><a href="/players">선수 기록</a> <a href="/forecasts">시즌 전망</a
+          ><a href="/team-strength">팀 전력 분석</a>
+          <a href="/models" aria-current="page">모델 성능·설명</a
+          ><a href="/settings">설정</a>
+        </nav>
+      </div>
+    </header>
+    <main class="shell analytics-page">
+      <header class="analytics-heading">
+        <h1>모델 성능·설명</h1>
+        <p>
+          현재 서버에 연결된 예측기와 2026년 정규시즌 고정 평가 결과를
+          확인합니다.
+        </p>
+      </header>
+      <section
+        class="panel analytics-results model-chart-section"
+        aria-labelledby="model-chart-title"
+      >
+        <h2 id="model-chart-title">고정 평가 · 기준 모델 대비 변화</h2>
+        <p class="muted">
+          각 카드의 막대는 같은 지표의 기준값과 운영값입니다. 가로 길이는 카드별
+          척도를 사용하며, 오차가 낮을수록 좋습니다.
+        </p>
+        <div class="model-chart-grid" id="model-performance-chart"></div>
+      </section>
+      <section class="panel analytics-results" id="model-catalog">
+        <h2>운영 예측기 6개</h2>
+        <p class="muted">
+          평가 기간은 2026년 1월 1일 이상, 11월 26일 미만(KST)입니다. 표의 오차
+          지표는 같은 유효 표본에서 낮을수록 좋습니다.
+        </p>
+        <div class="table-scroll analytics-table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">예측기</th>
+                <th scope="col">방식과 웹 적용</th>
+                <th scope="col">유효 표본</th>
+                <th scope="col">기준 → 운영</th>
+                <th scope="col">현재 서버</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">M1 · 경기</th>
+                <td>
+                  학습한 팀 프로필 득점 분포 · 경기 전 예상 점수, 승·무·패와
+                  시즌 전망
+                </td>
+                <td>720경기</td>
+                <td>승무패 Log loss 0.788515 → 0.785552</td>
+                <td data-model="m1">조회 중</td>
+              </tr>
+              <tr>
+                <th scope="row">M2 · 타석</th>
+                <td>운영 다중분류기 · 타석 결과 확률</td>
+                <td>56,517타석</td>
+                <td>Log loss 1.703398 → 1.686291</td>
+                <td data-model="m2">조회 중</td>
+              </tr>
+              <tr>
+                <th scope="row">M3 · 타자</th>
+                <td>과거 기록 기반 운영 예측기 · 7일·28일·잔여 성적</td>
+                <td>7,209 선수·주차</td>
+                <td>정규화 MAE 0.331951 → 0.331914</td>
+                <td data-model="m3_hitter">조회 중</td>
+              </tr>
+              <tr>
+                <th scope="row">M3 · 투수</th>
+                <td>공동 트리 · 7일·28일·잔여 성적</td>
+                <td>7,178 선수·주차</td>
+                <td>
+                  정규화 RMSE 0.502286 → 0.494237 · MAE 0.323385 → 0.364164
+                </td>
+                <td data-model="m3_pitcher">조회 중</td>
+              </tr>
+              <tr>
+                <th scope="row">M4 · 경기 상황</th>
+                <td>
+                  로지스틱 승리 확률, 조건부 잔여 득점 · 리플레이와 AI 검산
+                </td>
+                <td>96,528 상태</td>
+                <td>
+                  승리 Log loss 0.471950 → 0.463950 · ECE 0.003629 → 0.008507
+                </td>
+                <td data-model="m4">조회 중</td>
+              </tr>
+              <tr>
+                <th scope="row">M5 · 투구</th>
+                <td>구종·결과 공동분류기 · 구종과 투구 결과 확률</td>
+                <td>221,065투구</td>
+                <td>공동 Log loss 3.671111 / 3.854192 → 3.369668</td>
+                <td data-model="m5">조회 중</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel analytics-results">
+        <h2>화면에 표시되는 수치의 근거</h2>
+        <ul>
+          <li>
+            리플레이와 선수 기록은 시점별 저장 입력과 운영 예측기를 사용합니다.
+            관측 결과는 비교 단계에서 연결합니다.
+          </li>
+          <li>
+            시즌 전망은 저장 M1을 재사용한 반복 계산입니다. 한국시리즈에는
+            정규시즌 M1 확률을 전이하므로 별도의 포스트시즌 성능 평가가
+            필요합니다.
+          </li>
+          <li>
+            팀 전력은 완료 경기의 관측 집계입니다. AI 중계는 장면을 설명하고
+            승리 확률은 서버의 저장 M4가 계산합니다.
+          </li>
+        </ul>
+        <p>
+          <a
+            href="https://github.com/Ahn-SooHyun/kbo-insight-ai/blob/939339c352f484e25f95d0b706eaa8344686804f/docs/standards/final_evaluation.md"
+            >고정 최종 평가와 지표 정의</a
+          >
+          ·
+          <a
+            href="https://github.com/Ahn-SooHyun/kbo-insight-ai/blob/939339c352f484e25f95d0b706eaa8344686804f/docs/standards/prediction_explanation.md"
+            >예측 설명·신뢰도·실패 사례</a
+          >
+        </p>
+      </section>
+      <section class="panel analytics-results">
+        <h2>현재 모델 계약에 없어 제외한 기능</h2>
+        <ul>
+          <li>
+            <strong
+              >경기 전 전체 이닝별 정확 스코어·특정 이닝 득점 분포, 경기 중 최종
+              점수 재예측, 가상 경기.</strong
+            >
+            M1은 경기 전 최종 득점 분포를, M4는 현재 반이닝의 잔여 득점을
+            계산합니다. 타석 이후 경기 상태를 이어갈 전이 모델이 필요합니다.
+          </li>
+          <li>
+            <strong
+              >선수 ERA·실점·자책점·승·세이브, OBP·SLG·OPS·ISO·wOBA·wRC+·WAR
+              예측.</strong
+            >
+            필요한 정답과 구성 항목이 M3의 학습 출력에 없습니다.
+          </li>
+          <li>
+            <strong
+              >투구 구속·위치·존·궤적, 타구 방향·속도·발사각, 수비 성공률·견제
+              확률 예측.</strong
+            >
+            M5의 예측 대상은 다음 투구의 구종과 결과입니다.
+          </li>
+          <li>
+            <strong>부상·수상 여부와 감독의 실제 작전 의도 예측.</strong> 관측
+            정답과 해당 용도의 예측기가 필요합니다.
+          </li>
+          <li>
+            <strong>포스트시즌 전용 M1·M4.</strong> 기존 저장 모델은
+            정규시즌용입니다. 포스트시즌 전용 예측에는 별도 학습·검증 자료가
+            필요합니다.
+          </li>
+        </ul>
+        <p class="muted">
+          양 팀 동시 WP와 타순·대타 추천은 별도 관점 검증과 당시 선수 가용성
+          근거가 필요한 항목입니다.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

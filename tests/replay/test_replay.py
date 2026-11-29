@@ -638,6 +638,19 @@ class ReplayTest(unittest.TestCase):
             prediction["post"]["game_end_confirmed"]
         )
 
+    def test_inning_expected_runs_come_from_visible_opening_state(self) -> None:
+        self.assertEqual(self.replay(0)["innings"], [])
+        first = self.replay(1)
+        start = first["innings"][0]
+        opening = first["current"]["m4"]["prediction"]["pre"]
+        self.assertEqual(start["away_start_expected_runs"], opening["remaining_expected_runs"])
+        self.assertIsNone(start["home_start_expected_runs"])
+        self.assertEqual(start["away_status"], "pending")
+
+        full = self.replay(0, "full")
+        self.assertIsNone(full["innings"][1]["away_start_expected_runs"])
+        self.assertIsNone(full["innings"][-1]["home_start_expected_runs"])
+
     def test_missing_innings_not_filled(self) -> None:
         data = self.replay(0, "full")
 

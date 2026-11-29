@@ -16,6 +16,8 @@ from typing import Protocol
 from .commentary_prompts import (
     EXPLANATION_PROMPT,
     EXPLANATION_SCHEMA,
+    CREWS,
+    DEFAULT_CREW,
     PRESETS,
     PROMPT_VERSION,
     SELECTION_PROMPT,
@@ -40,6 +42,7 @@ MAX_SELECTED = 2
 MAX_CONCURRENT_REQUESTS = 2
 MAX_CACHED_GAMES = 4
 MAX_PREPARED_SCENES = 64
+COMPARISON_CHAT_MODEL = "openai/gpt-5.4-mini"
 
 GAME_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 MODEL_PATTERN = re.compile(
@@ -203,6 +206,11 @@ class CommentaryRequest:
     preset: str
     mode: str
     question: str
+    crew: str = ""
+
+    @property
+    def crew_id(self) -> str:
+        return self.crew or DEFAULT_CREW[self.preset]
 
 
 @dataclass
@@ -366,7 +374,6 @@ class OpenRouterClient:
                 },
             ],
             "stream": False,
-            "temperature": 0.2,
             "max_tokens": config.max_tokens,
             "provider": {"require_parameters": True},
             "response_format": {
@@ -378,6 +385,10 @@ class OpenRouterClient:
                 },
             },
         }
+
+        # 호환성 비교 모델은 필수 JSON 스키마를 유지하면서 온도 제한은 두지 않는다.
+        if config.model != COMPARISON_CHAT_MODEL:
+            payload["temperature"] = 0.2
 
         connection = HTTPSConnection(
             API_HOST,
@@ -517,7 +528,7 @@ def parse_request(raw: object) -> CommentaryRequest:
 
     if (
         not isinstance(raw, dict)
-        or set(raw) != expected
+        or set(raw) not in (expected, expected | {"crew"})
         or not all(isinstance(value, str) for value in raw.values())
     ):
         raise CommentaryError(
@@ -529,6 +540,7 @@ def parse_request(raw: object) -> CommentaryRequest:
     boundary = raw["boundary"]
     preset = raw["preset"]
     mode = raw["mode"]
+    crew = raw.get("crew", "")
     question = raw["question"].strip()
 
     prefix, separator, suffix = boundary.rpartition(":")
@@ -547,7 +559,7 @@ def parse_request(raw: object) -> CommentaryRequest:
             "경기 또는 재생 경계가 올바르지 않습니다.",
         )
 
-    if preset not in PRESETS:
+    if preset not in PRESETS or ("crew" in raw and crew not in CREWS):
         raise CommentaryError(
             "invalid_preset",
             "지원하는 AI 중계진을 선택하세요.",
@@ -583,6 +595,7 @@ def parse_request(raw: object) -> CommentaryRequest:
         preset,
         mode,
         question,
+        crew,
     )
 
 
@@ -727,7 +740,7 @@ def question_constraints(
     }
 
     if current and re.search(
-        r"(?:현재|이번|이)\s*타석|"
+        r"(?:현재|이번|방금|이)\s*타석|"
         r"\b(?:this|current)\s+(?:plate appearance|at-bat)\b",
         question,
         re.IGNORECASE,
@@ -1216,6 +1229,86 @@ def fallback_message(language: str) -> str:
     return FALLBACK_MESSAGES.get(primary, "")
 
 
+def commentary_number_terms(evidence: list[Row]) -> set[str]:
+    """발화에 쓸 수 있는 관측 숫자와 야구 표현을 만든다."""
+    terms = {"M4"}
+    for item in evidence:
+        terms.add(f"{item['inning']}회")
+        terms.add(f"{item['pa_number']}번 타석")
+        if item["event"] in ("double", "triple", "intentional_walk"):
+            terms.add(EVENT_NAMES[item["event"]])
+
+        for state in (item["pre"], item["post"]):
+            if not state:
+                continue
+            terms.add(f"{state['outs']}아웃")
+            for index, runner in enumerate(state["bases"], start=1):
+                if runner is not None:
+                    terms.add(f"{index}루")
+
+        before, after = item["pre"], item["post"]
+        if before and after:
+            runs = sum(after[f"{side}_score"] - before[f"{side}_score"] for side in ("home", "away"))
+            if runs > 0:
+                terms.add(f"{runs}득점")
+                terms.add(f"{runs}점")
+    return terms
+
+
+def valid_commentary(text: object, terms: set[str]) -> bool:
+    """허용된 관측 표기를 제외한 숫자·확률·임의 치환 표기를 거부한다."""
+    if not valid_message(text) or re.search(r"[%％]|\[\[|\]\]", text):
+        return False
+
+    options = (
+        re.escape(term) + (r"(?!타)" if term.endswith("루") else "")
+        for term in sorted(terms, key=lambda term: (-len(term), term))
+    )
+    without_terms = re.sub(
+        r"(?<!\d)(?:" + "|".join(options) + r")(?!\d)",
+        "",
+        text,
+    )
+    return re.search(r"\d", without_terms) is None
+
+
+def scene_fallback(language: str, role: str, evidence: list[Row]) -> str:
+    """실패한 한국어 해설은 확인한 장면과 검산 방향으로 대체한다."""
+    if language.split("-")[0].lower() != "ko" or not evidence:
+        return fallback_message(language)
+
+    scene = evidence[-1]
+    player = scene["batter"] or {}
+    name = player.get("name") or "타자"
+    label = EVENT_NAMES.get(scene["event"], "확인된 타석")
+    half = "초" if scene["half"] == "top" else "말"
+    if role == "caster":
+        return f"{scene['inning']}회 {half}, {name}의 타석은 {label}로 기록됐습니다."
+
+    if not scene["supported"]:
+        return "이 장면은 확인된 경기 기록을 기준으로 보겠습니다. 전후 승리 확률은 자료가 부족합니다."
+
+    shift = scene["wpa_pp"]
+    direction = "올랐습니다" if shift > 0 else "내려갔습니다" if shift < 0 else "유지됐습니다"
+    before = scene["pre"]
+    after = scene["post"]
+    side = "away" if scene["half"] == "top" else "home"
+    runs = after[f"{side}_score"] - before[f"{side}_score"]
+    if runs > 0:
+        detail = f"{runs}점이 들어왔습니다"
+    elif after["outs"] == 3:
+        detail = "공격이 끝났습니다"
+    elif after["outs"] > before["outs"]:
+        detail = f"아웃이 추가돼 {after['outs']}아웃입니다"
+    elif after["bases"] != before["bases"]:
+        bases = [f"{index}루" for index, runner in enumerate(after["bases"], 1) if runner is not None]
+        detail = "주자가 " + ("·".join(bases) + "에 자리했습니다" if bases else "비었습니다")
+    else:
+        detail = f"타석 뒤 {after['outs']}아웃입니다"
+
+    return f"{detail}. 이 타석을 거친 {scene['attacking_team']}의 M4 승리 확률은 {direction}."
+
+
 def explain_evidence(
     client: ChatClient,
     request: CommentaryRequest,
@@ -1226,9 +1319,11 @@ def explain_evidence(
 ) -> tuple[Row, ChatResult]:
     """서버 검산 근거와 분리된 자연어 설명을 생성한다."""
     preset = PRESETS[request.preset]
+    crew = CREWS[request.crew_id]
+    number_terms = commentary_number_terms(evidence)
 
     result = client.complete(
-        system=EXPLANATION_PROMPT + "\n" + preset["style"],
+        system=EXPLANATION_PROMPT + "\n" + preset["style"] + "\n" + crew["style"],
         context={
             "mode": request.mode,
             "question": request.question,
@@ -1237,6 +1332,9 @@ def explain_evidence(
             "current_boundary": request.boundary,
             "observed_lineup": observed_lineup(replay),
             "verified_evidence": evidence,
+            "allowed_number_terms": sorted(number_terms),
+            "presentation_goal": "answer_question_first" if request.mode == "question" else "call_the_play",
+
             "inning_comparison": comparison,
             "final_result_confirmed": bool(
                 replay["ending"]
@@ -1256,17 +1354,12 @@ def explain_evidence(
     for role in ("caster", "analyst"):
         text = result.payload[role]
 
-        # 숫자를 생성하는 대신 서버의 별도 검산 영역을 사용한다.
-        # 하나의 역할이 실패하더라도 정상 역할과 검산값은 보존한다.
-        if (
-            not valid_message(text)
-            or re.search(r"\d|[%％]|\[\[|\]\]", text)
-        ):
+        if not valid_commentary(text, number_terms):
             LOGGER.warning(
                 "LLM 설명 문장 검증 실패: role=%s",
                 role,
             )
-            output[role] = fallback_message(language)
+            output[role] = scene_fallback(language, role, evidence)
             sources[role] = "server_fallback"
             continue
 
@@ -1280,7 +1373,7 @@ def explain_evidence(
     ):
         LOGGER.warning("LLM 설명 역할 중복")
 
-        output["analyst"] = fallback_message(language)
+        output["analyst"] = scene_fallback(language, "analyst", evidence)
         sources["analyst"] = "server_fallback"
 
     output["sources"] = sources
@@ -1346,11 +1439,11 @@ class CommentaryService:
         self.lock = Lock()
 
         self.jobs: OrderedDict[
-            tuple[str, str],
+            tuple[str, str, str],
             Preparation,
         ] = OrderedDict()
 
-        self.active: tuple[str, str] | None = None
+        self.active: tuple[str, str, str] | None = None
 
     def status(self) -> Row:
         return {
@@ -1381,7 +1474,7 @@ class CommentaryService:
         return result
 
     def base_result(self, request: CommentaryRequest) -> Row:
-        preset = PRESETS[request.preset]
+        crew = CREWS[request.crew_id]
 
         return {
             "schema": "ai-commentary-v2",
@@ -1390,9 +1483,10 @@ class CommentaryService:
             "mode": request.mode,
             "preset": request.preset,
             "crew": {
-                "name": preset["name"],
-                "caster": preset["caster"],
-                "analyst": preset["analyst"],
+                "id": request.crew_id,
+                "name": crew["name"],
+                "caster": crew["caster"],
+                "analyst": crew["analyst"],
             },
             "prompt_version": PROMPT_VERSION,
         }
@@ -1400,7 +1494,7 @@ class CommentaryService:
     def generate(self, raw: object) -> Row:
         """준비, 캐시 조회 및 질문 요청을 독립적으로 처리한다."""
         request = parse_request(raw)
-        key = (request.game_id, request.preset)
+        key = (request.game_id, request.preset, request.crew_id)
 
         if request.mode == "prepare":
             self.prefix(request)
@@ -1524,6 +1618,9 @@ class CommentaryService:
             result.update({
                 "status": "unsupported",
                 "error_code": "m4_unsupported",
+                "caster": scene_fallback(language, "caster", evidence),
+                "analyst": scene_fallback(language, "analyst", evidence),
+                "sources": {"caster": "server_fallback", "analyst": "server_fallback"},
             })
 
             return result
@@ -1557,9 +1654,11 @@ class CommentaryService:
                 "status": "partial",
                 "message": fallback_message(language),
                 "error_code": error.code,
+                "caster": scene_fallback(language, "caster", evidence),
+                "analyst": scene_fallback(language, "analyst", evidence),
                 "sources": {
-                    "caster": "unavailable",
-                    "analyst": "unavailable",
+                    "caster": "server_fallback",
+                    "analyst": "server_fallback",
                 },
             })
 
@@ -1598,7 +1697,7 @@ class CommentaryService:
 
         return result
 
-    def prepare(self, key: tuple[str, str]) -> Row:
+    def prepare(self, key: tuple[str, str, str]) -> Row:
         """한 경기의 준비 작업만 활성화하며 기존 준비본을 재사용한다."""
         with self.lock:
             existing = self.jobs.get(key)
@@ -1638,7 +1737,7 @@ class CommentaryService:
 
         return {"status": "preparing"}
 
-    def progress(self, key: tuple[str, str]) -> Row:
+    def progress(self, key: tuple[str, str, str]) -> Row:
         """미래 장면의 내용이나 타석 수를 노출하지 않는다."""
         with self.lock:
             job = self.jobs.get(key)
@@ -1647,7 +1746,7 @@ class CommentaryService:
                 "status": job.state if job else "not_prepared",
             }
 
-    def cancel(self, key: tuple[str, str]) -> Row:
+    def cancel(self, key: tuple[str, str, str]) -> Row:
         """아직 시작하지 않은 공급자 요청을 취소하도록 표시한다."""
         with self.lock:
             job = self.jobs.get(key)
@@ -1662,10 +1761,10 @@ class CommentaryService:
 
     def _prepare_game(
         self,
-        key: tuple[str, str],
+        key: tuple[str, str, str],
         job: Preparation,
     ) -> None:
-        game_id, preset = key
+        game_id, preset, crew = key
         workers: list[Thread] = []
         tasks: Queue[int] = Queue()
 
@@ -1693,6 +1792,7 @@ class CommentaryService:
                         preset=preset,
                         mode="auto",
                         question="",
+                        crew=crew,
                     )
 
                     result = self._generate(
@@ -1808,7 +1908,7 @@ class CommentaryService:
 
     def cached(self, request: CommentaryRequest) -> Row:
         """현재 재생 위치 이전에 준비된 최근 중계만 공개한다."""
-        key = (request.game_id, request.preset)
+        key = (request.game_id, request.preset, request.crew_id)
         number = int(request.boundary.rsplit(":", 1)[1])
 
         with self.lock:
@@ -1838,6 +1938,7 @@ class CommentaryService:
             "status": status,
             "game_id": request.game_id,
             "preset": request.preset,
+            "crew_id": request.crew_id,
             "requested_boundary": request.boundary,
             "result": result,
         }

@@ -1,5 +1,6 @@
 """AI 중계 준비, 질문 제한, 실제 M4 재호출 및 HTTP 계약을 검증한다."""
 
+from dataclasses import replace
 from contextlib import closing
 import json
 from pathlib import Path
@@ -228,7 +229,7 @@ class CommentaryTest(unittest.TestCase):
         timeout: float = 8,
     ) -> str:
         deadline = monotonic() + timeout
-        key = (GAME_ID, "broadcast")
+        key = (GAME_ID, "broadcast", "sbs")
 
         while monotonic() < deadline:
             status = service.progress(key)["status"]
@@ -551,6 +552,14 @@ class CommentaryTest(unittest.TestCase):
         with self.assertRaises(CommentaryError):
             self.service(client).generate(request_body())
 
+    def test_recent_plate_question_selects_current_and_answers_first(self) -> None:
+        client = FakeChatClient()
+        result = self.service(client).generate(request_body(
+            number=4, question="방금 타석에서 승리 확률이 왜 바뀌었어?",
+        ))
+        self.assertEqual(result["selected"], [f"{GAME_ID}:4"])
+        self.assertEqual(client.calls[-1]["context"]["presentation_goal"], "answer_question_first")
+
     def test_required_current_candidate(self) -> None:
         client = FakeChatClient(
             candidate_ids=[f"{GAME_ID}:1"],
@@ -749,6 +758,23 @@ class CommentaryTest(unittest.TestCase):
         self.assertIsNone(item["post_win_probability"])
         self.assertIsNone(item["wpa_pp"])
 
+    def test_crew_selection_and_observed_notation_are_independent(self) -> None:
+        client = FakeChatClient(explanation={
+            "caster": "1회. 이제 타석을 함께 보시죠.",
+            "analyst": "M4로 확인한 장면의 흐름입니다.",
+        })
+        service = self.service(client)
+        request = request_body()
+        request["crew"] = "player"
+        result = service.generate(request)
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["crew"]["caster"], "김민우")
+        self.assertEqual(result["crew"]["analyst"], "이대형")
+        self.assertIn("주루 판단", client.calls[-1]["system"])
+        self.assertIn("작전 선택", client.calls[-1]["system"])
+        self.assertIn("1회", client.calls[-1]["context"]["allowed_number_terms"])
+        self.assertEqual(service.generate(request_body())["crew"]["caster"], "정우영")
+
     def test_invalid_llm_number_preserves_other_role(self) -> None:
         client = FakeChatClient(
             explanation={
@@ -771,6 +797,7 @@ class CommentaryTest(unittest.TestCase):
         )
 
         self.assertNotIn("99%", result["caster"])
+        self.assertIn("타석", result["caster"])
         self.assertTrue(result["evidence"][0]["supported"])
 
     def test_invalid_explanation_preserves_m4(self) -> None:
@@ -1185,8 +1212,8 @@ class CommentaryTest(unittest.TestCase):
 class OpenRouterClientTest(unittest.TestCase):
     """실제 네트워크 없이 HTTP와 공급자 오류 처리를 검사한다."""
 
-    def complete(self) -> ChatResult:
-        return OpenRouterClient(test_config()).complete(
+    def complete(self, model: str = MODEL) -> ChatResult:
+        return OpenRouterClient(replace(test_config(), model=model)).complete(
             system="테스트용 선택 지시",
             context={"candidates": []},
             schema=SELECTION_SCHEMA,
@@ -1265,6 +1292,23 @@ class OpenRouterClientTest(unittest.TestCase):
         )
 
         connection.close.assert_called_once()
+
+    @patch("src.replay.commentary.HTTPSConnection")
+    def test_comparison_model_keeps_schema_without_requiring_temperature(self, connection_class) -> None:
+        connection = connection_class.return_value
+        response = connection.getresponse.return_value
+        response.status = 200
+        model = "openai/gpt-5.4-mini"
+        response.read.return_value = json.dumps({
+            "model": model,
+            "choices": [{"finish_reason": "stop", "message": {"content": "{}"}}],
+        }).encode()
+        self.complete(model)
+        payload = json.loads(connection.request.call_args.kwargs["body"])
+        self.assertEqual(payload["model"], model)
+        self.assertNotIn("temperature", payload)
+        self.assertTrue(payload["response_format"]["json_schema"]["strict"])
+        self.assertTrue(payload["provider"]["require_parameters"])
 
     @patch("src.replay.commentary.HTTPSConnection")
     def test_timeout(self, connection_class) -> None:

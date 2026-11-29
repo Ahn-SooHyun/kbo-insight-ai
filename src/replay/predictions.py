@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 from typing import cast
 
-from .data import ReplayError, ReplayService, Row, open_readonly, verify_hash
+from .data import TEAM_NAMES, ReplayError, ReplayService, Row, open_readonly, verify_hash
 from ..evaluation.final_evaluation import model_columns
 from ..evaluation.final_scoring import parse_final_target
 from ..evaluation.fixed_assets import ASSETS
@@ -46,15 +46,17 @@ def run_forecast(name: str, model: object, inputs: Mapping[str, object]) -> Row:
     raise ValueError("경기 예측에 지원하지 않는 모델입니다.")
 
 
+def player_rate(numerator: object, denominator: object, scale: int = 1) -> float | None:
+    """분자 또는 분모가 미관측이거나 분모가 0이면 계산하지 않는다."""
+    if not isinstance(numerator, (float, int)) or not isinstance(denominator, (float, int)):
+        return None
+
+    return scale * numerator / denominator if denominator > 0 else None
+
+
 def pitching_rates(counts: Mapping[str, object]) -> Row:
     """아웃 수를 실제 분모로 사용하며 미관측·0이닝은 공란으로 처리한다."""
     outs = counts.get("outs")
-
-    def rate(numerator: object, denominator: object, factor: int) -> float | None:
-        if not isinstance(numerator, (float, int)) or not isinstance(denominator, (float, int)):
-            return None
-
-        return factor * numerator / denominator if denominator > 0 else None
 
     hits = counts.get("hits")
     walks = counts.get("walks")
@@ -64,11 +66,11 @@ def pitching_rates(counts: Mapping[str, object]) -> Row:
         else None
     )
     return {
-        "whip": rate(hits_and_walks, outs, 3),
-        "k9": rate(strikeouts, outs, 27),
-        "bb9": rate(walks, outs, 27),
-        "hr9": rate(counts.get("home_runs"), outs, 27),
-        "kbb": rate(strikeouts, walks, 1),
+        "whip": player_rate(hits_and_walks, outs, 3),
+        "k9": player_rate(strikeouts, outs, 27),
+        "bb9": player_rate(walks, outs, 27),
+        "hr9": player_rate(counts.get("home_runs"), outs, 27),
+        "kbb": player_rate(strikeouts, walks, 1),
     }
 
 
@@ -107,6 +109,17 @@ class PredictionService:
                 LOGGER.warning("선택 예측기의 승인 자산 검증 실패: %s", spec.name)
 
         return cls(replay, models)
+
+    def catalog(self) -> list[Row]:
+        """운영 예측기 식별자와 서버의 실제 로드 여부를 공개한다."""
+        return [
+            {
+                "name": spec.name,
+                "run_id": spec.run_id,
+                "loaded": spec.name == "m4" or spec.name in self.models,
+            }
+            for spec in ASSETS
+        ]
 
     def _rows(
         self,
@@ -237,6 +250,40 @@ class PredictionService:
             for row in rows
         ]
 
+    def player_model(self, player_id: str, role: str, team: int) -> str:
+        if (
+            role not in ("hitter", "pitcher") or not 1 <= len(player_id) <= 64
+            or team not in TEAM_NAMES
+        ):
+            raise ReplayError("선수 식별자, 유형, 구단을 확인하세요.")
+
+        return f"m3_{role}"
+
+    def player_anchors(self, player_id: str, role: str, team: int) -> Row:
+        """선택 선수의 실제 예측 가능한 월요일과 기간별 비교 지원을 반환한다."""
+        name = self.player_model(player_id, role, team)
+        if name not in self.models:
+            return {"anchors": [], "recommended": None, "reason": "model_unavailable"}
+
+        with closing(open_readonly(self.replay.model_path)) as db:
+            rows = db.execute(f"""
+                SELECT x.sample_date AS anchor, COUNT(CASE WHEN t.usable = 1 THEN 1 END) AS confirmed,
+                       COUNT(CASE WHEN t.observed_games > 0 THEN 1 END) AS observed
+                FROM {name}_index x JOIN {name}_inputs i USING (sample_id)
+                LEFT JOIN {name}_targets t USING (sample_id)
+                WHERE x.player_id = ? AND i.known_team_id = ?
+                  AND x.status = 'candidate' AND x.split = 'test'
+                  AND x.sample_date >= ? AND x.sample_date < ?
+                GROUP BY x.sample_id, x.sample_date ORDER BY x.sample_date DESC
+                """, (player_id, team, d3.TEST_START.isoformat(), d3.OBSERVATION_END.isoformat()))
+            anchors = [dict(row) for row in rows]
+
+        recommended = max(anchors, key=lambda row: (row["confirmed"], row["observed"], row["anchor"]), default=None)
+        return {
+            "anchors": anchors, "recommended": recommended["anchor"] if recommended else None,
+            "reason": None if anchors else "input_unavailable",
+        }
+
     def player(self, player_id: str, role: str, anchor: str, team: int) -> Row:
         """지정한 2026년 월요일의 타자 또는 투수 기록을 승인 창과 비교한다."""
         try:
@@ -251,10 +298,7 @@ class PredictionService:
         ):
             raise ReplayError("2026년 관측 범위의 월요일을 선택하세요.")
 
-        if role not in ("hitter", "pitcher") or not 1 <= len(player_id) <= 64:
-            raise ReplayError("선수 식별자와 유형을 확인하세요.")
-
-        name = f"m3_{role}"
+        name = self.player_model(player_id, role, team)
         if name not in self.models:
             return _available(name, None)
 
@@ -281,10 +325,14 @@ class PredictionService:
         })
         forecast = m3.format_prediction(fitted, player, intervals)
 
-        if role == "pitcher":
-            periods = cast(dict[str, Row], forecast["periods"])
-            for period in periods.values():
-                derived = cast(Row, period["derived"])
+        periods = cast(dict[str, Row], forecast["periods"])
+        for period in periods.values():
+            derived = cast(Row, period["derived"])
+            for metric in ("hit_rate", "strikeout_rate"):
+                rate = cast(Row, derived[metric])
+                derived[metric] = rate["value"]
+
+            if role == "pitcher":
                 derived.update(pitching_rates(cast(Row, period["counts"])))
 
         with closing(open_readonly(self.replay.model_path)) as db:
@@ -316,20 +364,27 @@ class PredictionService:
         actual = {}
         for target in verified:
             raw = targets[target.horizon]
+            scope = (
+                "confirmed" if target.usable
+                else "partial_observed" if raw["observed_games"] is not None and raw["observed_games"] > 0
+                else "unavailable"
+            )
+            prefix = "target" if target.usable else "observed"
             counts = {
-                metric: raw[f"target_{metric}"] for metric in d3.metrics(role)
-            } if target.usable else None
-            outs = counts.get("outs") if counts else None
-            derived = {
-                "hit_rate": target.hit_rate,
-                "strikeout_rate": target.strikeout_rate,
-                "innings": outs / 3 if outs is not None else None,
-            } if target.usable else None
-            if role == "pitcher" and derived is not None and counts is not None:
-                derived.update(pitching_rates(counts))
+                metric: raw[f"{prefix}_{metric}"] for metric in d3.metrics(role)
+            } if scope != "unavailable" else None
+            derived = None
+            if counts is not None:
+                derived = {
+                    "hit_rate": player_rate(counts["hits"], counts["ab"]),
+                    "strikeout_rate": player_rate(counts["strikeouts"], counts[d3.exposure(role)]),
+                }
+                if role == "pitcher":
+                    derived.update({"innings": player_rate(counts["outs"], 3), **pitching_rates(counts)})
 
             actual[target.horizon] = {
                 "status": target.status,
+                "scope": scope,
                 "window_end": raw["window_end"],
                 "observed_through_exclusive": raw["observed_through_exclusive"],
                 "counts": counts,

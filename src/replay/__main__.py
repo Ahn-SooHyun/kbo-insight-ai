@@ -26,7 +26,7 @@ from .media import (
 )
 from .presentation import add_presentation, half_boundary
 from .predictions import PredictionService
-from .season_forecasts import SeasonForecastService
+from .season_forecasts import SeasonForecastService, team_strength
 from ..models.game_outcome.model import Model as GameOutcomeModel
 from .records import game_records, list_players, player_record
 from ..settings import SettingsError, load_settings
@@ -48,6 +48,8 @@ STATIC_FILES = {
     "/replay": ("replay.html", "text/html; charset=utf-8"),
     "/players": ("players.html", "text/html; charset=utf-8"),
     "/forecasts": ("forecasts.html", "text/html; charset=utf-8"),
+    "/team-strength": ("team-strength.html", "text/html; charset=utf-8"),
+    "/models": ("models.html", "text/html; charset=utf-8"),
     "/settings": ("settings.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/site.css": ("site.css", "text/css; charset=utf-8"),
@@ -59,6 +61,7 @@ STATIC_FILES = {
     "/preferences.js": ("preferences.js", "text/javascript; charset=utf-8"),
     "/records.js": ("records.js", "text/javascript; charset=utf-8"),
     "/predictions.js": ("predictions.js", "text/javascript; charset=utf-8"),
+    "/analytics.css": ("analytics.css", "text/css; charset=utf-8"),
     "/forecasts.js": ("forecasts.js", "text/javascript; charset=utf-8"),
 }
 
@@ -395,6 +398,15 @@ class ReplayHandler(BaseHTTPRequestHandler):
         if path == "/api/replay":
             return self.dispatch_replay(params)
 
+        if path == "/api/models":
+            allow_query(params, set())
+            forecasts = self.server.predictions
+            return {"models": forecasts.catalog() if forecasts else []}
+
+        if path == "/api/team-strength":
+            allow_query(params, {"as_of"})
+            return team_strength(service, query_value(params, "as_of"))
+
         if path == "/api/season-forecast":
             allow_query(params, {"as_of", "retrospective"})
             forecasts = self.server.season_forecasts
@@ -407,10 +419,18 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
             return forecasts.run(query_value(params, "as_of"), mode == "yes")
 
-        if path in ("/api/replay-predictions", "/api/player-prediction"):
+        if path in ("/api/replay-predictions", "/api/player-prediction", "/api/player-prediction-dates"):
             forecasts = self.server.predictions
             if forecasts is None:
                 raise ReplayError("저장 예측 서비스가 준비되지 않았습니다.", 503)
+
+            if path == "/api/player-prediction-dates":
+                allow_query(params, {"player_id", "role", "team"})
+                return forecasts.player_anchors(
+                    query_value(params, "player_id"),
+                    query_value(params, "role"),
+                    query_integer(params, "team"),
+                )
 
             if path == "/api/player-prediction":
                 allow_query(params, {"player_id", "role", "anchor", "team"})
@@ -788,7 +808,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 service.health(),
             )
 
-            for page in ("", "replay", "players", "forecasts", "settings"):
+            for page in ("", "replay", "players", "forecasts", "team-strength", "models", "settings"):
                 LOGGER.info(
                     "웹 페이지: http://%s:%d/%s",
                     HOST,

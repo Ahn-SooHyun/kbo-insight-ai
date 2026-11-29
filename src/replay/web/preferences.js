@@ -8,6 +8,7 @@
     theme: "system",
     favoriteTeam: "none",
     commentary: "off",
+    commentaryCrew: "sbs",
   });
 
   const THEMES = new Set(["light", "dark", "system"]);
@@ -27,13 +28,14 @@
 
   const TEAMS = new Set(["none", ...Object.keys(TEAM_NAMES)]);
 
-  const COMMENTARY = new Set([
-    "off",
-    "broadcast",
-    "expert",
-    "data",
-    "beginner",
-  ]);
+  const COMMENTARY = Object.freeze({
+    off: "off",
+    broadcast: "broadcast",
+    expert: "broadcast",
+    data: "data",
+    beginner: "data",
+  });
+  const COMMENTARY_CREWS = new Set(["sbs", "player"]);
 
   const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -57,9 +59,14 @@
         ? value.favoriteTeam
         : DEFAULTS.favoriteTeam,
 
-      commentary: COMMENTARY.has(value.commentary)
-        ? value.commentary
+      commentary: Object.hasOwn(COMMENTARY, value.commentary)
+        ? COMMENTARY[value.commentary]
         : DEFAULTS.commentary,
+      commentaryCrew: COMMENTARY_CREWS.has(value.commentaryCrew)
+        ? value.commentaryCrew
+        : ["data", "beginner"].includes(value.commentary)
+          ? "player"
+          : DEFAULTS.commentaryCrew,
     };
   }
 
@@ -203,6 +210,7 @@
       theme: values.get("theme"),
       favoriteTeam: values.get("favoriteTeam"),
       commentary: values.get("commentary"),
+      commentaryCrew: values.get("commentaryCrew"),
     });
   }
 
@@ -220,6 +228,7 @@
 
   function commitPreferences(form, preferences, message) {
     if (!savePreferences(preferences)) {
+      fillForm(form, getPreferences());
       applyTheme();
 
       showStatus(
@@ -248,14 +257,13 @@
 
     form.hidden = false;
 
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-
-      commitPreferences(form, formPreferences(form), "설정을 저장했습니다.");
-    });
-
+    form.addEventListener("submit", (event) => event.preventDefault());
     form.addEventListener("change", () => {
-      showStatus("변경한 설정을 적용하려면 저장 버튼을 누르세요.");
+      commitPreferences(
+        form,
+        formPreferences(form),
+        "변경한 설정을 저장했습니다.",
+      );
     });
 
     $("reset-preferences").addEventListener("click", () => {
@@ -312,6 +320,18 @@
         const settings = menu.querySelector('a[href="/settings"]');
 
         menu.insertBefore(link, settings ?? null);
+      }
+
+      for (const [href, label] of [
+        ["/forecasts", "시즌 전망"],
+        ["/team-strength", "팀 전력 분석"],
+        ["/models", "모델 성능·설명"],
+      ]) {
+        if (!menu.querySelector(`a[href="${href}"]`)) {
+          const link = element("a", label);
+          link.href = href;
+          menu.insertBefore(link, menu.querySelector('a[href="/settings"]'));
+        }
       }
 
       if (!menu.querySelector('a[href="/settings"]')) {

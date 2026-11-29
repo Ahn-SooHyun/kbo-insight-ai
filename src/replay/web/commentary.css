@@ -562,3 +562,144 @@
     animation: none !important;
   }
 }
+
+.ai-commentary-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ai-commentary-choices select {
+  min-width: 9.5rem;
+}
+
+.broadcast-scoreboard .score-source-label {
+  display: block;
+  color: #b8cae1;
+  font-size: 0.8rem;
+}
+
+.broadcast-scoreboard .ml-score {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: center;
+  margin-top: 0.85rem;
+  padding: 0.85rem;
+  border: 1px solid #35516d;
+  border-radius: 0.85rem;
+  background: #1c324a;
+  color: #eef6ff;
+}
+
+.score-format {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.score-format button {
+  min-height: 2rem;
+  padding: 0.3rem 0.68rem;
+  border: 1px solid #526b87;
+  border-radius: 999px;
+  color: #e7f1fd;
+  background: #12243a;
+  font-size: 0.8rem;
+}
+
+.score-format button[aria-pressed="true"] {
+  background: #c7e2ff;
+  color: #102439;
+}
+
+.ml-score p {
+  margin: 0;
+  text-align: center;
+  color: #b8cae1;
+}
+.ml-expected-score {
+  font-size: clamp(1.5rem, 4vw, 2.3rem);
+  font-variant-numeric: tabular-nums;
+}
+.ai-linescore-table .ml-inning-row > * {
+  color: #9ec9fd;
+  background: #21375145;
+}
+.matchup-model-summary {
+  margin-top: 0.7rem;
+}
+.matchup-model-summary p span {
+  display: block;
+  margin-block: 0.2rem;
+}
+
+.ai-broadcast-panel {
+  gap: 0.45rem;
+  margin-block: 0.8rem;
+  padding: clamp(0.65rem, 2vw, 1rem);
+  border-radius: 0.85rem;
+}
+.ai-broadcast-header {
+  padding-bottom: 0.25rem;
+}
+.ai-broadcast-header h2 {
+  font-size: 1.1rem;
+  margin: 0;
+  letter-spacing: 0;
+}
+.ai-preparation-status,
+.ai-scene {
+  padding-block: 0.3rem;
+  font-size: 0.8rem;
+}
+.ai-source-label {
+  margin: 0;
+}
+.ai-roles {
+  gap: 0.5rem;
+}
+.ai-role {
+  min-height: 0;
+  gap: 0.3rem;
+  padding: 0.55rem 0.7rem;
+}
+.ai-role-avatar {
+  flex-basis: 1.6rem;
+  width: 1.6rem;
+  height: 1.6rem;
+  font-size: 0.8rem;
+  border-radius: 0.4rem;
+}
+.ai-role-header strong,
+.ai-role-content {
+  font-size: 0.87rem;
+  line-height: 1.5;
+}
+.ai-broadcast-tools summary {
+  cursor: pointer;
+  padding-block: 0.3rem;
+}
+.ai-broadcast-tools[open] > :not(summary) {
+  margin-top: 0.6rem;
+}
+.ai-question-samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.ai-question-samples button {
+  font-size: 0.78rem;
+}
+.ai-broadcast-tools textarea {
+  min-height: 4rem;
+}
+
+.replay-model-map {
+  margin-block: 0.65rem;
+  padding: 0.6rem 0.9rem;
+}
+.replay-model-map summary {
+  cursor: pointer;
+  font-weight: 700;
+}

@@ -20,7 +20,7 @@ from src.models.player_performance import model as m3
 from src.replay.__main__ import ReplayHTTPServer
 from src.replay.data import ReplayError, ReplayService
 from src.replay.predictions import PredictionService, pitching_rates
-from src.replay.season_forecasts import RULES_2026, SeasonForecastService
+from src.replay.season_forecasts import RULES_2026, SeasonForecastService, team_strength
 from src.simulation.regular_season import SNAPSHOT_SCHEMA
 from src.simulation.regular_season.rules import Fixture, PlayedGame
 from tests.replay.test_replay import GAME_ID, create_fixture, synthetic_asset
@@ -176,6 +176,7 @@ class WebIntegrationTest(unittest.TestCase):
             for role in ("hitter", "pitcher"):
                 name = f"m3_{role}"
                 inputs = request(role, anchor)
+                inputs["known_team_id"] = 2001
                 player = d3.parse_input(inputs)
                 training = samples(role, date(2023, 6, 5), 20)
                 fitted = m3.fit(role, training, d3.CALIBRATION_START, 2)
@@ -198,6 +199,10 @@ class WebIntegrationTest(unittest.TestCase):
                     target_row(player, horizon, factor)
                     for horizon, factor in zip(d3.HORIZONS, (0, 3, 8), strict=True)
                 ]
+                targets[1].update(status="partial", usable=0, ratio_status="unavailable",
+                                  target_hit_rate=None, target_strikeout_rate=None)
+                for metric in d3.metrics(role):
+                    targets[1][f"target_{metric}"] = None
                 model.execute(f"CREATE TABLE {name}_targets({', '.join(targets[0])})")
                 marks = ", ".join("?" for _ in targets[0])
                 model.executemany(f"INSERT INTO {name}_targets VALUES ({marks})",
@@ -207,11 +212,16 @@ class WebIntegrationTest(unittest.TestCase):
         predictions = PredictionService(self.replay, models)
         for role in ("hitter", "pitcher"):
             with self.subTest(role=role):
-                result = predictions.player("hf:1", role, anchor.isoformat(), 1)
+                result = predictions.player("hf:1", role, anchor.isoformat(), 2001)
                 self.assertEqual(set(result["prediction"]["periods"]), set(d3.HORIZONS))
                 self.assertEqual(result["actual"]["7d"]["counts"]["games"], 0)
                 self.assertEqual(result["actual"]["28d"]["counts"]["games"], 3)
-                self.assertIn("hit_rate", result["actual"]["28d"]["derived"])
+                self.assertEqual(result["actual"]["28d"]["scope"], "partial_observed")
+                self.assertEqual(result["actual"]["28d"]["derived"]["hit_rate"], 1 / 3)
+                self.assertIsInstance(result["prediction"]["periods"]["28d"]["derived"]["hit_rate"], float)
+                dates = predictions.player_anchors("hf:1", role, 2001)
+                self.assertEqual(dates["recommended"], anchor.isoformat())
+                self.assertEqual(dates["anchors"][0]["confirmed"], 2)
                 if role == "pitcher":
                     self.assertIsNone(result["actual"]["7d"]["derived"]["whip"])
                     self.assertEqual(result["actual"]["28d"]["derived"]["whip"], 3)
@@ -269,6 +279,38 @@ class SeasonForecastIntegrationTest(unittest.TestCase):
         for team in result["teams"]:
             title = team["korean_series"]
             self.assertEqual(title["valid"] + title["unresolved"], 12)
+
+    def test_completed_season_at_postseason_start_does_not_read_schedule(self) -> None:
+        done = tuple(PlayedGame(game, 1, 2) for game in round_robin())
+        with (
+            patch("src.replay.season_forecasts.ITERATIONS", 2),
+            patch("src.replay.season_forecasts.read_completed", return_value=done),
+            patch("src.replay.season_forecasts.load_schedule_snapshot", side_effect=AssertionError),
+            patch("src.replay.season_forecasts.read_archive_schedule", side_effect=AssertionError),
+        ):
+            service = SeasonForecastService(self.replay, trained_m1(), self.root / "missing.json")
+            for retrospective in (False, True):
+                with self.subTest(retrospective=retrospective):
+                    result = service.run("2026-10-14", retrospective)
+                    self.assertEqual(result["schedule"]["mode"], "completed_regular_season")
+                    self.assertEqual(result["completed_games"], 720)
+                    self.assertEqual(result["scheduled_games"], 0)
+                    self.assertEqual(result["missing_games"], 0)
+                    self.assertEqual(len(result["teams"]), 10)
+
+    def test_team_strength_works_without_season_simulation(self) -> None:
+        cutoff = date(2026, 8, 1)
+        game = PlayedGame(round_robin()[0], 4, 2)
+        with (
+            patch("src.replay.season_forecasts.read_completed", return_value=(game,)),
+            patch("src.replay.season_forecasts.regular.simulate", side_effect=AssertionError),
+        ):
+            result = team_strength(self.replay, cutoff.isoformat())
+
+        self.assertEqual(result["completed_games"], 1)
+        home = next(team for team in result["teams"] if team["team_id"] == game.fixture.home)
+        self.assertEqual(home["season"]["home"]["wins"], 1)
+        self.assertEqual(home["season"]["opponents"][str(game.fixture.away)]["wins"], 1)
 
     def test_schedule_requires_cutoff_or_deliberate_retrospective_mode(self) -> None:
         snapshot = self.root / "schedule.json"

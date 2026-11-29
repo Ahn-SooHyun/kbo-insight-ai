@@ -866,6 +866,14 @@ function renderMatchup(data) {
   text("pre-wp", percent(prediction?.pre.win_probability));
   text("post-wp", percent(prediction?.post.win_probability));
   text("wpa", points(change));
+  const beforeRuns = prediction?.pre?.remaining_expected_runs;
+  const afterRuns = prediction?.post?.remaining_expected_runs;
+  text(
+    "matchup-re",
+    Number.isFinite(beforeRuns) && Number.isFinite(afterRuns)
+      ? `M4 · 반이닝 잔여 기대득점 ${beforeRuns.toFixed(2)} → ${afterRuns.toFixed(2)}`
+      : "M4 · 반이닝 잔여 기대득점 미지원",
+  );
 
   renderMeter("pre-meter", prediction?.pre.win_probability);
   renderMeter("post-meter", prediction?.post.win_probability);
