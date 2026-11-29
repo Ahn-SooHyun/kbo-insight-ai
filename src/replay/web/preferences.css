@@ -1293,3 +1293,39 @@ input {
     animation: none;
   }
 }
+
+.commentary-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+
+.commentary-settings-grid .preference-field {
+  min-width: 0;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+}
+
+.commentary-settings-grid legend {
+  padding-inline: 0.45rem;
+  font-weight: 700;
+}
+
+.commentary-choice-list {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.commentary-choice-list .preference-option {
+  min-height: 3.75rem;
+}
+
+.commentary-choice-list .preference-option > span {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.commentary-choice-list small {
+  color: var(--muted);
+}

@@ -794,3 +794,23 @@ button.transport-play {
     padding-top: 30px;
   }
 }
+
+.playback-preparation:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-block: 0.65rem;
+}
+.playback-preparation p {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .broadcast-tabs .tab {
+    transition:
+      color 150ms ease,
+      border-color 150ms ease;
+  }
+}

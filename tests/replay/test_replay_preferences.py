@@ -150,6 +150,7 @@ class ReplayPreferencesTest(unittest.TestCase):
         self.assertIn('id="preferences-form"', body)
         self.assertIn('id="reset-preferences"', body)
         self.assertIn('id="preferences-status"', body)
+        self.assertNotIn('type="submit"', body)
 
         self.assertNotIn('id="game-workspace"', body)
         self.assertNotIn('src="/app.js"', body)
@@ -173,12 +174,11 @@ class ReplayPreferencesTest(unittest.TestCase):
                 {
                     "off",
                     "broadcast",
-                    "expert",
                     "data",
-                    "beginner",
                 },
                 "off",
             ),
+            "commentaryCrew": ({"sbs", "player"}, "sbs"),
         }
 
         for name, (values, default) in expected.items():
@@ -249,6 +249,7 @@ class ReplayPreferencesTest(unittest.TestCase):
                             [
                                 "/preferences.js",
                                 "/records.js",
+                                "/predictions.js",
                                 "/app.js",
                             ],
                         )
@@ -258,6 +259,7 @@ class ReplayPreferencesTest(unittest.TestCase):
                             scripts,
                             [
                                 "/preferences.js",
+                                "/predictions.js",
                                 "/records.js",
                             ],
                         )

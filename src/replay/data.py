@@ -528,6 +528,8 @@ def summarize_innings(
             "inning": inning,
             "away_runs": None,
             "home_runs": None,
+            "away_start_expected_runs": None,
+            "home_start_expected_runs": None,
             "away_status": "unavailable",
             "home_status": "unavailable",
             "home_win_probability": None,
@@ -567,7 +569,9 @@ def summarize_innings(
 
             # 누락된 앞 타석을 건너뛴 상태를
             # 정상 반이닝의 시작으로 인정하지 않는다.
-            if inning == 1 and half == "top":
+            opening_half = inning == 1 and half == "top"
+            previous_post = None
+            if opening_half:
                 adjacent = first["pa_number"] == 1
             else:
                 previous_key = (
@@ -589,6 +593,21 @@ def summarize_innings(
 
                     if previous_post is not None:
                         adjacent = previous_post["outs"] == 3
+
+            # 공개된 시작 타석의 M4 사전 상태만 사용한다.
+            # 실제 득점이 확정되기 전에도 시작 시 기대득점은 표시할 수 있다.
+            opening_prediction = first["m4"].get("prediction")
+            if (
+                adjacent
+                and (opening_half or previous_post is not None)
+                and pre is not None
+                and pre["outs"] == 0
+                and opening_prediction is not None
+                and opening_prediction.get("perspective_team_id") == first.get("attacking_team_id")
+            ):
+                summary[f"{side}_start_expected_runs"] = opening_prediction["pre"].get(
+                    "remaining_expected_runs"
+                )
 
             consecutive = all(
                 right["pa_number"] == left["pa_number"] + 1

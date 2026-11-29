@@ -21,6 +21,7 @@
         <nav class="site-nav" aria-label="메인 메뉴">
           <a href="/" aria-current="page">홈</a>
           <a href="/replay">경기 리플레이</a>
+          <a href="/forecasts">시즌 전망</a>
           <a href="/settings">설정</a>
         </nav>
       </div>
@@ -94,33 +95,28 @@
 
         <div class="feature-grid">
           <article class="panel feature-card">
-            <span class="feature-number">01</span>
-            <h3>실제 경기 리플레이</h3>
+            <h3>경기 리플레이와 예측 비교</h3>
             <p>
-              팀과 날짜를 선택해 과거 경기의 타석 기록을 순서대로 확인합니다.
-              점수, 주자, 아웃과 선수 정보가 재생 위치에 따라 갱신됩니다.
+              경기 전 예상 점수, 실제 타석·투구 결과와 확률, 이닝별 승리 확률을
+              확인합니다.
             </p>
             <a href="/replay">경기 선택 및 재생 →</a>
           </article>
-
           <article class="panel feature-card">
-            <span class="feature-number">02</span>
-            <h3>이닝별 승리 확률 분석</h3>
+            <h3>선수 성적 예측</h3>
             <p>
-              저장된 경기 상황 가치 모델(M4)을 실제 호출하여 홈팀 승리 확률과
-              이닝별 변화폭, 승부에 영향을 준 주요 타석을 분석합니다.
+              선수와 기준 월요일을 선택해 7일·28일·잔여 시즌 예측과 관측 기록을
+              비교합니다.
             </p>
-            <a href="/replay">경기 분석 시작 →</a>
+            <a href="/players">선수 분석 →</a>
           </article>
-
           <article class="panel feature-card">
-            <span class="feature-number">03</span>
-            <h3>검증 가능한 머신러닝</h3>
+            <h3>2026 시즌 전망</h3>
             <p>
-              시간 순서에 따라 학습·검증·최종 평가 자료를 구분하고, 기존 모델과
-              기준 모델의 성능을 비교합니다.
+              기준일의 팀 전력과 정규시즌 1위, 포스트시즌 진출, 한국시리즈 우승
+              확률을 확인합니다.
             </p>
-            <a href="#performance">모델 평가 결과 보기 →</a>
+            <a href="/forecasts">시즌 전망 →</a>
           </article>
         </div>
       </section>

@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/preferences.css" />
     <link rel="stylesheet" href="/records.css" />
     <script src="/records.js" defer></script>
+    <script src="/predictions.js" defer></script>
     <script src="/app.js" defer></script>
   </head>
   <body>
@@ -24,6 +25,7 @@
           <a href="/">홈</a>
           <a href="/replay" aria-current="page">경기 리플레이</a>
           <a href="/players">선수 기록</a>
+          <a href="/forecasts">시즌 전망</a>
           <a href="/settings">설정</a>
         </nav>
       </div>
@@ -40,6 +42,34 @@
         </div>
         <span id="connection" class="status">서버 확인 중</span>
       </section>
+
+      <details class="panel screen-model-note">
+        <summary>이 화면에서 사용한 모델</summary>
+        <ul>
+          <li>
+            <strong>M1</strong> · 경기 전 최종 득점 분포, 대표 스코어, 홈·원정
+            기대득점과 승·무·패 확률
+          </li>
+          <li>
+            <strong>M2</strong> · 공개된 타석의 사전 상태로 계산한 타석 결과
+            확률
+          </li>
+          <li>
+            <strong>M4</strong> · 반이닝 시작·타석 전후 잔여 기대득점, 타석 전후
+            승리 확률, WPA, 타석 가치·중요도, 이닝별 홈팀 승리 확률, AI 질문
+            검산
+          </li>
+          <li>
+            <strong>M5</strong> · 공개된 타석에 포함된 투구의 사전 구종·결과
+            확률
+          </li>
+        </ul>
+        <p class="muted">
+          스코어, 실제 타석·투구, 선수·루·아웃·타순은 관측 기록입니다.
+          OpenRouter의 언어 모델은 중계와 질문 응답에 사용하고, 승리 확률은 M4로
+          계산합니다.
+        </p>
+      </details>
 
       <section class="panel game-selection">
         <fieldset
@@ -199,6 +229,7 @@
                 <strong id="home-score">—</strong>
               </div>
               <span id="game-status">재생 준비</span>
+              <span class="score-source-label">실제 스코어 · 경기 기록</span>
             </div>
             <div class="broadcast-team home-team">
               <span id="home-mark" class="club-mark">HOME</span>
@@ -208,6 +239,51 @@
               </div>
             </div>
           </div>
+          <section class="ml-score" aria-label="머신러닝 점수판">
+            <div
+              id="score-format"
+              class="score-format"
+              aria-label="기대득점 표시 방식"
+            >
+              <button
+                type="button"
+                data-score-format="floor"
+                aria-pressed="false"
+              >
+                내림
+              </button>
+              <button
+                type="button"
+                data-score-format="round"
+                aria-pressed="false"
+              >
+                반올림
+              </button>
+              <button
+                type="button"
+                data-score-format="decimal"
+                aria-pressed="false"
+              >
+                소수점
+              </button>
+              <button
+                type="button"
+                data-score-format="mixed"
+                aria-pressed="true"
+              >
+                혼합 방식
+              </button>
+            </div>
+            <span id="ml-score-title" class="score-source-label"
+              >M1 · 경기 전 대표 예상 스코어 · 원정 : 홈</span
+            >
+            <strong id="ml-expected-score" class="ml-expected-score">—</strong>
+            <p id="pregame-prediction" class="muted" role="status"></p>
+            <p id="score-format-note" class="muted">
+              혼합 방식은 대표 스코어를 정수로, M1·M4 기대득점을 소수 둘째
+              자리까지 표시합니다.
+            </p>
+          </section>
         </section>
 
         <nav class="tabs broadcast-tabs" aria-label="경기 메뉴">
@@ -412,7 +488,7 @@
 
               <div class="prediction-section">
                 <div class="section-heading">
-                  <h3>AI 승리 확률</h3>
+                  <h3>M4 · 공격팀 승리 확률</h3>
                   <span id="perspective" class="muted">공격팀 관점</span>
                 </div>
                 <div class="metric-grid probability-grid">
@@ -443,6 +519,7 @@
                   <span>승리 확률 변화</span>
                   <strong id="wpa">—</strong>
                 </div>
+                <p id="matchup-re" class="muted"></p>
                 <p id="model-reason" class="prediction-note">
                   모델 지원 상태 미확인
                 </p>
@@ -451,103 +528,129 @@
                   계산하지 않습니다.
                 </p>
               </div>
+              <details class="matchup-model-summary" id="matchup-model-summary">
+                <summary>M2 타석 예측 · M5 투구 예측</summary>
+                <p id="matchup-other-models" class="muted" role="status"></p>
+                <button type="button" id="matchup-analysis-link">
+                  확률 전체 보기
+                </button>
+              </details>
             </section>
           </div>
 
-          <section class="panel controls broadcast-controls">
-            <div class="section-heading">
-              <div>
-                <p class="eyebrow">REPLAY CONTROL</p>
-                <h2>경기 재생</h2>
+          <div id="replay-transport-slot">
+            <section
+              class="panel controls broadcast-controls"
+              id="replay-controls"
+            >
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">REPLAY CONTROL</p>
+                  <h2>경기 재생</h2>
+                </div>
+                <span id="position" class="position-indicator">타석 0</span>
               </div>
-              <span id="position" class="position-indicator">타석 0</span>
-            </div>
 
-            <div class="transport">
-              <button id="previous-inning" class="transport-button">
-                <span class="transport-icon" aria-hidden="true">◀|</span>
-                <span>이전 이닝</span>
-              </button>
-              <button id="previous-pa" class="transport-button">
-                <span class="transport-icon" aria-hidden="true">‹</span>
-                <span>이전 타석</span>
-              </button>
-              <button
-                id="play"
-                class="primary transport-play"
-                data-playing="false"
-                aria-label="재생"
+              <div class="transport">
+                <button id="previous-inning" class="transport-button">
+                  <span class="transport-icon" aria-hidden="true">◀|</span>
+                  <span>이전 이닝</span>
+                </button>
+                <button id="previous-pa" class="transport-button">
+                  <span class="transport-icon" aria-hidden="true">‹</span>
+                  <span>이전 타석</span>
+                </button>
+                <button
+                  id="play"
+                  class="primary transport-play"
+                  data-playing="false"
+                  aria-label="재생"
+                >
+                  재생
+                </button>
+                <button id="next-pa" class="transport-button">
+                  <span class="transport-icon" aria-hidden="true">›</span>
+                  <span>다음 타석</span>
+                </button>
+                <button id="next-inning" class="transport-button">
+                  <span class="transport-icon" aria-hidden="true">|▶</span>
+                  <span>다음 이닝</span>
+                </button>
+              </div>
+
+              <div
+                class="playback-preparation"
+                id="playback-preparation"
+                hidden
               >
-                재생
-              </button>
-              <button id="next-pa" class="transport-button">
-                <span class="transport-icon" aria-hidden="true">›</span>
-                <span>다음 타석</span>
-              </button>
-              <button id="next-inning" class="transport-button">
-                <span class="transport-icon" aria-hidden="true">|▶</span>
-                <span>다음 이닝</span>
-              </button>
-            </div>
-
-            <div class="seek-grid">
-              <div class="seek-group">
-                <label for="inning-input">이닝 직접 이동</label>
-                <div class="seek-inputs">
-                  <input
-                    id="inning-input"
-                    type="number"
-                    min="1"
-                    max="12"
-                    value="1"
-                    required
-                    aria-label="이닝 번호"
-                  />
-                  <select id="half-input" aria-label="이닝 초 또는 말">
-                    <option value="top">초</option>
-                    <option value="bot">말</option>
+                <p
+                  id="playback-preparation-status"
+                  class="muted"
+                  role="status"
+                ></p>
+                <button id="skip-commentary" type="button">
+                  중계 없이 재생
+                </button>
+              </div>
+              <div class="seek-grid">
+                <div class="seek-group">
+                  <label for="inning-input">이닝 직접 이동</label>
+                  <div class="seek-inputs">
+                    <input
+                      id="inning-input"
+                      type="number"
+                      min="1"
+                      max="12"
+                      value="1"
+                      required
+                      aria-label="이닝 번호"
+                    />
+                    <select id="half-input" aria-label="이닝 초 또는 말">
+                      <option value="top">초</option>
+                      <option value="bot">말</option>
+                    </select>
+                    <button id="seek-inning">이동</button>
+                  </div>
+                </div>
+                <div class="seek-group">
+                  <label for="pa-input">타석 직접 이동</label>
+                  <div class="seek-inputs">
+                    <input
+                      id="pa-input"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value="0"
+                      required
+                    />
+                    <button id="seek-pa">이동</button>
+                  </div>
+                </div>
+                <div class="seek-group">
+                  <label for="speed">재생 속도</label>
+                  <select id="speed">
+                    <option value="0.5">0.5×</option>
+                    <option value="1" selected>1×</option>
+                    <option value="2">2×</option>
+                    <option value="4">4×</option>
                   </select>
-                  <button id="seek-inning">이동</button>
                 </div>
               </div>
-              <div class="seek-group">
-                <label for="pa-input">타석 직접 이동</label>
-                <div class="seek-inputs">
-                  <input
-                    id="pa-input"
-                    type="number"
-                    min="0"
-                    step="1"
-                    value="0"
-                    required
-                  />
-                  <button id="seek-pa">이동</button>
+
+              <p id="control-notice" class="muted" role="status"></p>
+
+              <div class="timeline-heading">
+                <h3>이닝별 타임라인</h3>
+                <div class="timeline-legend">
+                  <span><i class="legend-current"></i>현재 타석</span>
+                  <span><i class="legend-major"></i>주요 타석</span>
                 </div>
               </div>
-              <div class="seek-group">
-                <label for="speed">재생 속도</label>
-                <select id="speed">
-                  <option value="0.5">0.5×</option>
-                  <option value="1" selected>1×</option>
-                  <option value="2">2×</option>
-                  <option value="4">4×</option>
-                </select>
+              <div id="timeline" class="timeline inning-timeline">
+                <span class="muted">재생 기록 없음</span>
               </div>
-            </div>
-
-            <p id="control-notice" class="muted" role="status"></p>
-
-            <div class="timeline-heading">
-              <h3>이닝별 타임라인</h3>
-              <div class="timeline-legend">
-                <span><i class="legend-current"></i>현재 타석</span>
-                <span><i class="legend-major"></i>주요 타석</span>
-              </div>
-            </div>
-            <div id="timeline" class="timeline inning-timeline">
-              <span class="muted">재생 기록 없음</span>
-            </div>
-          </section>
+            </section>
+          </div>
 
           <section class="panel players-panel">
             <div class="section-heading">
@@ -656,20 +759,62 @@
 
         <section id="analysis-panel" hidden>
           <section class="panel">
+            <h2>현재 타석의 예측과 실제</h2>
+            <p id="play-prediction-status" class="muted" role="status"></p>
+            <p id="plate-state-values" class="muted"></p>
+            <div id="play-prediction-tables" class="table-scroll" hidden>
+              <table>
+                <caption>
+                  M2 · 타석 결과 확률
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">결과</th>
+                    <th scope="col">확률</th>
+                    <th scope="col">관측</th>
+                  </tr>
+                </thead>
+                <tbody id="plate-probabilities"></tbody>
+              </table>
+              <table>
+                <caption>
+                  M5 · 실제 투구와 구종·결과 확률
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">투구</th>
+                    <th scope="col">실제 구종·결과</th>
+                    <th scope="col">구종 확률</th>
+                    <th scope="col">결과 확률</th>
+                  </tr>
+                </thead>
+                <tbody id="pitch-probabilities"></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="panel">
             <div class="section-heading">
               <div>
                 <p class="eyebrow">GAME ANALYSIS</p>
-                <h2>이닝별 홈팀 승리 확률</h2>
+                <h2>M4 · 이닝별 홈팀 승리 확률</h2>
               </div>
-              <div class="control-row">
-                <button id="prefix-analysis">현재 위치 분석</button>
-                <button id="full-analysis" class="primary">
+              <div class="control-row" role="group" aria-label="M4 분석 범위">
+                <button
+                  id="prefix-analysis"
+                  type="button"
+                  class="primary"
+                  aria-pressed="true"
+                >
+                  현재 위치 분석
+                </button>
+                <button id="full-analysis" type="button" aria-pressed="false">
                   전체 경기 분석
                 </button>
               </div>
             </div>
 
-            <p id="analysis-mode" class="muted">현재 재생 위치까지 분석</p>
+            <p id="analysis-mode">현재 재생 위치까지 분석</p>
+            <p id="inning-analysis-status" class="muted"></p>
 
             <svg
               id="wp-chart"

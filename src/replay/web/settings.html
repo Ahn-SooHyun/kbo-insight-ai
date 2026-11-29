@@ -21,6 +21,7 @@
         <nav class="site-nav" aria-label="메인 메뉴">
           <a href="/">홈</a>
           <a href="/replay">경기 리플레이</a>
+          <a href="/forecasts">시즌 전망</a>
           <a href="/settings" aria-current="page">설정</a>
         </nav>
       </div>
@@ -187,83 +188,76 @@
           </fieldset>
         </section>
 
-        <section class="panel preference-section">
+        <section class="panel preference-section commentary-preferences">
           <div class="preference-heading">
-            <p class="eyebrow">AI COMMENTARY</p>
-            <h2>기본 해설 스타일</h2>
+            <h2>AI 중계 설정</h2>
             <p class="muted">
-              후속 AI 중계 기능에서 사용할 기본 해설을 선택합니다.
+              해설 스타일과 중계진을 각각 선택하면 바로 저장됩니다.
             </p>
           </div>
-
-          <fieldset class="preference-field">
-            <legend class="sr-only">AI 해설 스타일 선택</legend>
-
-            <div class="commentary-options">
-              <label class="preference-option commentary-option">
-                <input type="radio" name="commentary" value="off" checked />
-                <span>
-                  <strong>해설 사용 안 함</strong>
-                  <span class="muted">
-                    경기 기록과 모델 분석만 확인합니다.
-                  </span>
-                </span>
-              </label>
-
-              <label class="preference-option commentary-option">
-                <input type="radio" name="commentary" value="broadcast" />
-                <span>
-                  <strong>일반 중계형</strong>
-                  <span class="muted">
-                    실제 스포츠 중계처럼 경기 흐름을 전달합니다.
-                  </span>
-                </span>
-              </label>
-
-              <label class="preference-option commentary-option">
-                <input type="radio" name="commentary" value="expert" />
-                <span>
-                  <strong>전문가 분석형</strong>
-                  <span class="muted">
-                    경기 상황과 전략적 의미를 중심으로 설명합니다.
-                  </span>
-                </span>
-              </label>
-
-              <label class="preference-option commentary-option">
-                <input type="radio" name="commentary" value="data" />
-                <span>
-                  <strong>데이터 중심형</strong>
-                  <span class="muted">
-                    선수 기록과 승리 확률 변화를 중심으로 설명합니다.
-                  </span>
-                </span>
-              </label>
-
-              <label class="preference-option commentary-option">
-                <input type="radio" name="commentary" value="beginner" />
-                <span>
-                  <strong>야구 입문자형</strong>
-                  <span class="muted">
-                    야구 용어와 경기 규칙을 쉽게 설명합니다.
-                  </span>
-                </span>
-              </label>
-            </div>
-          </fieldset>
-
+          <div class="commentary-settings-grid">
+            <fieldset class="preference-field">
+              <legend>해설 스타일</legend>
+              <div class="commentary-choice-list">
+                <label class="preference-option">
+                  <input type="radio" name="commentary" value="off" checked />
+                  <span
+                    ><strong>중계 끔</strong
+                    ><small>경기 기록과 예측만 표시</small></span
+                  >
+                </label>
+                <label class="preference-option">
+                  <input type="radio" name="commentary" value="broadcast" />
+                  <span
+                    ><strong>현장감·전술형</strong
+                    ><small>경기 흐름과 주자·아웃에 따른 선택</small></span
+                  >
+                </label>
+                <label class="preference-option">
+                  <input type="radio" name="commentary" value="data" />
+                  <span
+                    ><strong>데이터·선수 관점형</strong
+                    ><small>선수의 플레이와 M4 반응을 연결</small></span
+                  >
+                </label>
+              </div>
+            </fieldset>
+            <fieldset class="preference-field">
+              <legend>기본 중계진</legend>
+              <div class="commentary-choice-list">
+                <label class="preference-option">
+                  <input
+                    type="radio"
+                    name="commentaryCrew"
+                    value="sbs"
+                    checked
+                  />
+                  <span
+                    ><strong>정우영 · 이순철</strong
+                    ><small>캐스터 정우영 / 해설위원 이순철</small></span
+                  >
+                </label>
+                <label class="preference-option">
+                  <input type="radio" name="commentaryCrew" value="player" />
+                  <span
+                    ><strong>김민우 · 이대형</strong
+                    ><small>캐스터 김민우 / 해설위원 이대형</small></span
+                  >
+                </label>
+              </div>
+            </fieldset>
+          </div>
           <p class="preference-note muted">
-            현재는 해설 스타일 설정만 저장할 수 있습니다. 실제 AI 중계는 후속
-            기능 구현 이후 사용할 수 있습니다.
+            선택한 프로필을 바탕으로 OpenRouter가 AI 텍스트를 생성합니다.
           </p>
         </section>
 
         <section class="panel preference-section">
           <div class="preference-heading">
-            <h2>설정 저장</h2>
+            <h2>브라우저 설정</h2>
             <p class="muted">
-              설정은 현재 브라우저의 쿠키에 최대 365일 동안 저장됩니다. 쿠키를
-              삭제하면 설정이 기본값으로 돌아갑니다.
+              선택이 바뀌면 현재 브라우저에 바로 저장됩니다. 쿠키를 삭제하면
+              설정이 기본값으로 돌아갑니다.
             </p>
           </div>
 
@@ -271,8 +265,6 @@
             <button type="button" id="reset-preferences">
               기본값으로 초기화
             </button>
-
-            <button type="submit" class="primary">설정 저장</button>
           </div>
 
           <p

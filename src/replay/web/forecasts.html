@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>2026 시즌 전망 | KBO Insight AI</title>
+    <script src="/preferences.js"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/site.css" />
+    <link rel="stylesheet" href="/preferences.css" />
+    <link rel="stylesheet" href="/analytics.css" />
+    <script src="/forecasts.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header portal-header">
+      <div class="shell header-content">
+        <a class="brand" href="/"
+          ><span class="brand-symbol">K</span>KBO Insight AI</a
+        >
+        <nav class="site-nav" aria-label="메인 메뉴">
+          <a href="/">홈</a><a href="/replay">경기 리플레이</a
+          ><a href="/players">선수 기록</a>
+          <a href="/forecasts" aria-current="page">시즌 전망</a
+          ><a href="/team-strength">팀 전력 분석</a>
+          <a href="/models">모델 성능·설명</a><a href="/settings">설정</a>
+        </nav>
+      </div>
+    </header>
+    <main class="shell analytics-page">
+      <header class="analytics-heading">
+        <p>2026 KBO</p>
+        <h1>시즌 전망</h1>
+        <p>
+          한 번의 계산으로 정규시즌 순위와 한국시리즈 우승 전망을 확인합니다.
+        </p>
+      </header>
+
+      <details class="panel screen-model-note">
+        <summary>이 화면에서 사용한 모델</summary>
+        <p>
+          <strong>M1</strong>의 경기 예측을 시뮬레이션에 사용합니다. 정규시즌
+          종료 기준일에는 확정 순위를 표시하고, 이때 포스트시즌 전망은 확정
+          시드와 M1 경기 예측을 사용합니다.
+        </p>
+      </details>
+
+      <nav class="analytics-tabs" id="season-view-tabs" aria-label="전망 종류">
+        <a href="#regular-season" id="regular-view" aria-current="page"
+          >정규시즌 전망</a
+        >
+        <a href="#postseason" id="postseason-view">포스트시즌 전망</a>
+      </nav>
+
+      <section
+        class="panel analytics-controls"
+        aria-labelledby="season-controls-title"
+      >
+        <h2 id="season-controls-title">기준일과 일정 출처</h2>
+        <div class="date-shortcuts" aria-label="자주 쓰는 기준일">
+          <button type="button" data-cutoff="2026-03-28">개막일</button>
+          <button type="button" data-cutoff="2026-07-16">후반기 시작</button>
+          <button type="button" data-cutoff="2026-09-01">9월 1일</button>
+          <button type="button" data-cutoff="2026-10-14">
+            포스트시즌 개막일
+          </button>
+        </div>
+        <form id="season-forecast-form" class="analytics-form">
+          <label
+            >기준일 (KST)
+            <input
+              id="season-forecast-date"
+              type="date"
+              min="2026-03-28"
+              max="2026-10-14"
+              value="2026-09-01"
+              required
+            />
+          </label>
+          <label
+            >잔여 일정 자료
+            <select id="season-forecast-retrospective">
+              <option value="no">기준일 이전 공개 일정</option>
+              <option value="yes">사후 확정 일정 가정</option>
+            </select>
+          </label>
+          <button
+            id="season-forecast-submit"
+            class="analytics-primary"
+            type="submit"
+          >
+            전망 계산
+          </button>
+        </form>
+        <p class="muted" id="season-forecast-hint">
+          기준일 전 완료 경기만 실제 결과로 고정합니다.
+        </p>
+        <p id="season-forecast-status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section
+        class="panel analytics-results"
+        id="season-forecast-results"
+        hidden
+      >
+        <div class="analytics-results-heading">
+          <h2 id="season-results-title"></h2>
+          <p id="season-run-summary" class="analytics-pill"></p>
+        </div>
+        <dl class="season-overview" aria-label="계산에 사용한 조건">
+          <div class="season-tile">
+            <dt>기준일 (KST)</dt>
+            <dd id="season-as-of-summary"></dd>
+          </div>
+          <div class="season-tile">
+            <dt>일정 출처</dt>
+            <dd id="season-schedule-summary"></dd>
+          </div>
+          <div class="season-tile">
+            <dt>기준일 전 완료</dt>
+            <dd id="season-completed-summary"></dd>
+          </div>
+          <div class="season-tile">
+            <dt>편성된 잔여 경기</dt>
+            <dd id="season-scheduled-summary"></dd>
+          </div>
+          <div class="season-tile">
+            <dt>일정 미확보</dt>
+            <dd id="season-missing-summary"></dd>
+          </div>
+        </dl>
+        <section class="podium-wrap" aria-labelledby="season-podium-title">
+          <h3 id="season-podium-title"></h3>
+          <div id="season-podium" class="season-podium"></div>
+        </section>
+        <p class="muted">괄호는 결과가 결정된 유효 반복 수입니다.</p>
+        <div class="table-scroll analytics-table">
+          <table>
+            <thead id="season-forecast-columns"></thead>
+            <tbody id="season-forecast-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

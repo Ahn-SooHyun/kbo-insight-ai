@@ -288,3 +288,34 @@
     font-size: 24px;
   }
 }
+
+.player-forecast-controls {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-block: 1rem 0.5rem;
+}
+
+.player-forecast-controls label {
+  display: grid;
+  gap: 0.35rem;
+  flex: 0 1 19rem;
+  min-width: 0;
+}
+
+.player-forecast-controls select {
+  width: 100%;
+}
+
+.player-forecast-periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.65rem;
+}
+.player-forecast-periods button[aria-pressed="true"] {
+  background: #225d9a;
+  border-color: #4e8ccb;
+  color: #fff;
+}

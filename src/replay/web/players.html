@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/broadcast.css" />
     <link rel="stylesheet" href="/preferences.css" />
     <link rel="stylesheet" href="/records.css" />
+    <script src="/predictions.js" defer></script>
     <script src="/records.js" defer></script>
   </head>
   <body>
@@ -23,6 +24,7 @@
           <a href="/">홈</a>
           <a href="/replay">경기 리플레이</a>
           <a href="/players" aria-current="page">선수 기록</a>
+          <a href="/forecasts">시즌 전망</a>
           <a href="/settings">설정</a>
         </nav>
       </div>
@@ -38,6 +40,15 @@
           </p>
         </div>
       </section>
+
+      <details class="panel screen-model-note">
+        <summary>이 화면에서 사용한 모델</summary>
+        <p>
+          <strong>M3 타자·투수</strong>로 7일·28일·잔여 정규시즌 성적을
+          예측합니다. 일반 선수 기록과 비교 표의 관측값은 실제 경기 자료를
+          집계합니다.
+        </p>
+      </details>
 
       <section class="panel">
         <fieldset id="player-team-field" class="team-field">
@@ -166,6 +177,84 @@
           ></svg>
 
           <p class="muted">미지원 기간은 연결하거나 0으로 보정하지 않습니다.</p>
+        </section>
+
+        <section class="panel">
+          <h2>M3 · 선수 성적 예측과 실제</h2>
+          <form id="player-forecast-form" class="player-forecast-controls">
+            <label
+              >기준 월요일
+              <select
+                id="player-forecast-date"
+                aria-describedby="player-forecast-coverage-note"
+                disabled
+                required
+              ></select>
+            </label>
+            <button type="button" id="player-forecast-recommended" disabled>
+              비교 가능한 주 선택
+            </button>
+            <button type="submit" id="player-forecast-submit" disabled>
+              예측 비교
+            </button>
+          </form>
+          <p id="player-forecast-coverage-note" class="muted">
+            기준 월요일의 확정·일부 관측 숫자는 경기 수가 아닌 비교 기간
+            수입니다. 기간이 끝나지 않았거나 일부 경기 자료가 누락됐을 때는
+            확인된 기록만 일부 관측으로 표시합니다.
+          </p>
+          <p id="player-forecast-status" class="muted" role="status"></p>
+          <div id="player-forecast-results" hidden>
+            <div
+              class="player-forecast-periods"
+              role="group"
+              aria-label="비교 기간"
+            >
+              <button
+                type="button"
+                data-forecast-period="7d"
+                aria-pressed="true"
+              >
+                7일
+              </button>
+              <button
+                type="button"
+                data-forecast-period="28d"
+                aria-pressed="false"
+              >
+                28일
+              </button>
+              <button
+                type="button"
+                data-forecast-period="remaining"
+                aria-pressed="false"
+              >
+                잔여 시즌
+              </button>
+            </div>
+            <p
+              id="player-forecast-period-status"
+              class="muted"
+              role="status"
+            ></p>
+            <div class="table-scroll">
+              <table aria-describedby="player-forecast-difference-note">
+                <thead>
+                  <tr>
+                    <th scope="col">지표</th>
+                    <th scope="col">예측</th>
+                    <th scope="col">관측 기록</th>
+                    <th scope="col">차이 (실제 − 예측)</th>
+                  </tr>
+                </thead>
+                <tbody id="player-forecast-rows"></tbody>
+              </table>
+            </div>
+            <p id="player-forecast-difference-note" class="muted">
+              차이는 관측값이 확정된 지표에만 표시합니다. 비율 차이의 단위는
+              퍼센트포인트(%p)입니다.
+            </p>
+          </div>
         </section>
 
         <section class="panel">
